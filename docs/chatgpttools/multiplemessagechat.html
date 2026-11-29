@@ -1278,6 +1278,10 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
     /** Applies a request object produced by exportJson to the conversation; true when it had messages. */
     function importRequest(request) {
         if (!request || !request.messages || !request.messages.length) return false;
+        if (request.metadata) {
+            console.log('Request metadata:', request.metadata);
+            delete request.metadata; // metadata is not part of the request
+        }
         if (request.model) {
             $('#modelSelector').val(request.model);
         }
@@ -1292,13 +1296,16 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             $('#tools').val(JSON.stringify(request.tools, null, 2));
         }
         // populate response_format textarea
-        debugger;
         if (request.response_format) {
             $('#response_format').val(JSON.stringify(request.response_format, null, 2));
         }
         reset(" ");
         var first = true;
         for (const message of request.messages) {
+            if (message.metadata) {
+                console.log('Message metadata (role ' + message.role + '):', message.metadata);
+                delete message.metadata; // metadata is not part of the request
+            }
             if (first && message.role === 'system') {
                 $('#row-1').find('.message').val(message.content);
                 first = false;
