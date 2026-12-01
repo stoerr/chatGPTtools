@@ -93,10 +93,11 @@ if (storedLanguage) document.getElementById('dictation-language').value = stored
 
 // The URL #anchor takes precedence over localStorage: if a valid compressed state is
 // present in the hash, it overrides the fields restored above.
-(async () => {
+// Deferred until after the script body has evaluated so restoreStateFromAnchor is initialized.
+document.addEventListener('DOMContentLoaded', async () => {
     const restored = await restoreStateFromAnchor(window.location.hash);
     if (restored) logMessage('Restored state from URL anchor', 'success');
-})();
+});
 
 // ---------------- Input device selection ----------------
 // Helper to return an exact deviceId constraint for the selected input, or {} for the default
