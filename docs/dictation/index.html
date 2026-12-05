@@ -252,6 +252,27 @@
     </div>
 </div>
 
+<!-- Link Preview Modal -->
+<div class="modal fade" id="linkPreviewModal" tabindex="-1" role="dialog" aria-labelledby="linkPreviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="linkPreviewModalLabel">Link Preview</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close" title="Close link preview">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <iframe id="linkPreviewFrame" title="Link preview" style="width: 100%; height: 70vh; border: none;"></iframe>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal" title="Close link preview">Close</button>
+                <button type="button" class="btn btn-primary" id="linkPreviewFollow" title="Open the link in a new tab">Follow</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="//code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="//stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"></script>
 <script src="//cdnjs.cloudflare.com/ajax/libs/recorderjs/0.1.0/recorder.js"></script>

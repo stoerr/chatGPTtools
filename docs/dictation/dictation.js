@@ -1069,3 +1069,90 @@ window.addEventListener('hashchange', async () => {
     const restored = await restoreStateFromAnchor(window.location.hash);
     if (restored) logMessage('Restored state from URL anchor', 'success');
 });
+
+// ---------------- Link preview on hover ----------------
+// Hovering a link opens a modal with an iframe of the target; it closes on
+// Escape, clicking Close/Follow, or when the pointer leaves both the link and
+// the dialog onto unrelated content.
+const linkPreviewModal = document.getElementById('linkPreviewModal');
+const linkPreviewFrame = document.getElementById('linkPreviewFrame');
+const linkPreviewFollow = document.getElementById('linkPreviewFollow');
+let previewCurrentUrl;
+let previewActive = false;      // pointer is over a previewed link or the modal
+let closeTimer;
+
+function closeLinkPreview() {
+    previewActive = false;
+    if (closeTimer) clearTimeout(closeTimer);
+    $(linkPreviewModal).modal('hide');
+    linkPreviewFrame.removeAttribute('src');
+    previewCurrentUrl = undefined;
+}
+
+linkPreviewFollow.addEventListener('click', () => {
+    if (previewCurrentUrl) window.open(previewCurrentUrl, '_blank');
+    closeLinkPreview();
+});
+
+// If the pointer leaves the preview area (link + modal), close after a short
+// grace period so a quick sweep across the dialog doesn't flicker it.
+function armClose() {
+    if (closeTimer) clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => {
+        if (!previewActive) closeLinkPreview();
+    }, 150);
+}
+
+function openLinkPreview(anchor) {
+    previewActive = true;
+    previewCurrentUrl = anchor.href;
+    linkPreviewFrame.removeAttribute('src');
+    $(linkPreviewModal).modal('show');
+    // Set the src after showing so the iframe lays out correctly.
+    setTimeout(() => { linkPreviewFrame.src = anchor.href; }, 60);
+}
+
+// Any pointer that ends up inside the modal keeps it open.
+$(linkPreviewModal).on('mouseenter', () => {
+    previewActive = true;
+    if (closeTimer) { clearTimeout(closeTimer); closeTimer = undefined; }
+});
+$(linkPreviewModal).on('mouseleave', () => {
+    previewActive = false;
+    armClose();
+});
+// Closing via Escape, Close button or backdrop resets the preview state so a
+// later hover on the same link reopens it.
+$(linkPreviewModal).on('hidden.bs.modal', () => {
+    previewActive = false;
+    previewCurrentUrl = undefined;
+    linkPreviewFrame.removeAttribute('src');
+});
+
+// The text is rendered markdown or the help/textarea content. Track which
+// links we have bound so hover on a fresh link (e.g. after render) is caught.
+function bindLinkHover(container) {
+    container.addEventListener('mouseover', (e) => {
+        const anchor = e.target.closest && e.target.closest('a[href]');
+        if (!anchor) return;
+        // Already previewing this same target: keep it open.
+        if (previewActive && anchor.href === previewCurrentUrl) return;
+        openLinkPreview(anchor);
+    });
+    container.addEventListener('mouseout', (e) => {
+        const anchor = e.target.closest && e.target.closest('a[href]');
+        if (!anchor) return;
+        // Moving along the same link, or into the modal: keep it open.
+        if (e.relatedTarget && anchor.contains(e.relatedTarget)) return;
+        if (e.relatedTarget && ($(linkPreviewModal).has(e.relatedTarget).length)) {
+            previewActive = true;
+            return;
+        }
+        previewActive = false;
+        armClose();
+    });
+}
+document.getElementById('dictation-rendered') && bindLinkHover(document.getElementById('dictation-rendered'));
+const helpBody = document.querySelector('#helpModal .modal-body');
+if (helpBody) bindLinkHover(helpBody);
+
