@@ -71,6 +71,8 @@ let isStartingRecording = false;
 let continuousDictating = false;
 let activeProvider = null; // which provider is actually recording: MODE_BROWSER, MODE_WHISPER, or null
 let lastTexts = [];
+let redoStack = [];
+let shiftPressed = false;
 let lastPosition;
 
 // Provider-specific state (only one provider is active at a time)
@@ -345,6 +347,7 @@ const stopWhisperRecording = async () => {
                 const data = await response.json();
                 if (response.ok) {
                     logMessage(`Transcription received: "${data.text}"`, 'success');
+                    redoStack = [];
                     lastTexts.push(textarea.value);
                     insertResult(data);
                 } else {
@@ -402,6 +405,7 @@ const stopRecording = async () => {
     if (activeProvider === MODE_BROWSER) {
         stopBrowserRecognition();
         if (recognitionFinalBuffer) {
+            redoStack = [];
             lastTexts.push(textarea.value);
             logMessage('Browser speech results', 'info');
         } else {
@@ -528,7 +532,10 @@ const attachEventListeners = () => {
     });
 
     fixupButton.addEventListener('click', fixupText);
-    undoButton.addEventListener('click', undo);
+    undoButton.addEventListener('click', (e) => {
+        if (e.shiftKey) redo();
+        else undo();
+    });
 
     readButton.addEventListener('click', () => {
         if (reading) {
@@ -559,6 +566,7 @@ const attachEventListeners = () => {
                 console.warn('Could not remove storage item', e);
             }
             lastTexts = [];
+            redoStack = [];
             logMessage('Cleared all inputs and reset language', 'info');
         });
     }
@@ -630,11 +638,55 @@ const undoButton = document.getElementById('dictation-undo');
 
 function undo() {
     if (lastTexts.length > 0) {
+        redoStack.push(textarea.value);
         textarea.value = lastTexts.pop();
         saveTextarea();
         logMessage('Undo performed', 'info');
     }
 }
+
+function redo() {
+    if (redoStack.length > 0) {
+        lastTexts.push(textarea.value);
+        textarea.value = redoStack.pop();
+        saveTextarea();
+        logMessage('Redo performed', 'info');
+    }
+}
+
+// When the Shift key is held while the pointer is over the Undo button, it acts as a Redo button.
+let undoHovering = false;
+const syncUndoButtonLabel = () => {
+    const isShift = shiftPressed && undoHovering;
+    undoButton.textContent = isShift ? 'Redo' : 'Undo';
+    undoButton.title = isShift
+        ? 'Redo last undone change (hold Shift while hovering/clicking)'
+        : 'Undo last transcription insertion';
+};
+undoButton.addEventListener('mouseenter', () => {
+    undoHovering = true;
+    syncUndoButtonLabel();
+});
+undoButton.addEventListener('mouseleave', () => {
+    undoHovering = false;
+    syncUndoButtonLabel();
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Shift') {
+        shiftPressed = true;
+        syncUndoButtonLabel();
+    }
+});
+document.addEventListener('keyup', (e) => {
+    if (e.key === 'Shift') {
+        shiftPressed = false;
+        syncUndoButtonLabel();
+    }
+});
+window.addEventListener('blur', () => {
+    shiftPressed = false;
+    syncUndoButtonLabel();
+});
 
 const fixupText = async () => {
     const text = textarea.value;
@@ -671,6 +723,7 @@ const fixupText = async () => {
         const data = await response.json();
         if (response.ok && data.choices[0].finish_reason === "stop" && data.choices[0].message.content) {
             logMessage('Text fixup completed successfully', 'success');
+            redoStack = [];
             lastTexts.push(textarea.value);
             textarea.value = data.choices[0].message.content.trim();
             saveTextarea();
@@ -741,6 +794,7 @@ const processText = async (prompt) => {
         const data = await response.json();
         if (response.ok && data.choices[0].finish_reason === "stop" && data.choices[0].message.content) {
             logMessage('Text processing completed successfully', 'success');
+            redoStack = [];
             lastTexts.push(textarea.value);
             textarea.value = data.choices[0].message.content.trim();
             saveTextarea();
