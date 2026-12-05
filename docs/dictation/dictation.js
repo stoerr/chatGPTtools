@@ -74,6 +74,7 @@ let lastTexts = [];
 let redoStack = [];
 let shiftPressed = false;
 let lastPosition;
+let recognitionSnapshotPushed = false; // whether the undo snapshot for the current browser recognition session was taken
 
 // Provider-specific state (only one provider is active at a time)
 let recorder;
@@ -191,6 +192,13 @@ const initBrowserRecognition = () => {
             if (result.isFinal) {
                 const text = result[0].transcript.trim();
                 if (text) {
+                    // The first insertion of this session is the undoable action:
+                    // snapshot the text before any of it is written.
+                    if (!recognitionSnapshotPushed) {
+                        recognitionSnapshotPushed = true;
+                        redoStack = [];
+                        lastTexts.push(textarea.value);
+                    }
                     recognitionFinalBuffer += (recognitionFinalBuffer ? ' ' : '') + text;
                     insertText(text);
                     logMessage(`Recognized: "${text}"`, 'info');
@@ -229,6 +237,7 @@ const startBrowserRecognition = async () => {
     }
     isRecording = true;
     recognitionFinalBuffer = '';
+    recognitionSnapshotPushed = false;
     // The Web Speech API keeps listening until stopped or it times out on its own.
     timeoutCall = setTimeout(() => {
         logMessage('Auto-stopping speech recognition after 2 minutes', 'warn');
@@ -405,8 +414,6 @@ const stopRecording = async () => {
     if (activeProvider === MODE_BROWSER) {
         stopBrowserRecognition();
         if (recognitionFinalBuffer) {
-            redoStack = [];
-            lastTexts.push(textarea.value);
             logMessage('Browser speech results', 'info');
         } else {
             logMessage('No speech recognized', 'warn');
@@ -421,6 +428,7 @@ const stopRecording = async () => {
     activeProvider = null;
     isRecording = false;
     isStoppingRecording = false;
+    recognitionSnapshotPushed = false;
     dictateButton.disabled = false;
     // Ensure the continuous Dictate button is restored even on auto-stop or error
     if (continuousDictating) {
@@ -549,9 +557,15 @@ const attachEventListeners = () => {
         $('#helpModal').modal('show');
     });
 
-    // Clear button handler: reset fields and language select
+    // Clear button handler: reset fields and language select (undoable)
     if (clearButton) {
         clearButton.addEventListener('click', function () {
+            if (textarea.value) {
+                // Make Clear itself an undoable action: snapshot the text first
+                // so Undo can restore it. The stack lives in memory only.
+                redoStack = [];
+                lastTexts.push(textarea.value);
+            }
             textarea.value = '';
             termsarea.value = '';
             saveTextarea();
@@ -565,8 +579,6 @@ const attachEventListeners = () => {
             } catch (e) {
                 console.warn('Could not remove storage item', e);
             }
-            lastTexts = [];
-            redoStack = [];
             logMessage('Cleared all inputs and reset language', 'info');
         });
     }
