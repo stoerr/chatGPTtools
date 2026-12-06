@@ -100,6 +100,10 @@ Tooling options:
   -tt             [T]hink [t]ool - add a pseudo tool the AI can write thoughts to, e.g. for some chain of thought prompting
                   when you want JSON output that doesn't have room for discussion. Outputs the thoughts to stderr.
   -tw             [T]ool [w]eb search - add a web search tool that submits a query to gpt-5-search-api and returns the result.
+  -fs vectorstore [F]ile [s]earch - add the OpenAI hosted file_search tool for the given vector store id.
+  -co             [C]ode interpreter - add the OpenAI hosted code_interpreter tool (runs python on OpenAI servers).
+  -store val      Set the [store] parameter (true/false) of the OpenAI Responses API. Default true. Use false for stateless
+                  operation with zero retention; then reasoning items are returned with encrypted_content.
 
 Help Options:
   -h, --help, -?  Show this [h]elp message
@@ -162,6 +166,9 @@ let audioFormat = undefined;
 let thinkTool = false;
 let webSearchTool = false;
 let noThoughts = false;
+let fileSearchVectorStore = undefined;
+let codeInterpreterTool = false;
+let storeParam = undefined;
 
 const headers = {
     'Content-Type': 'application/json'
@@ -437,6 +444,14 @@ function parseArguments(arguments, cwd) {
                 thinkTool = true;
             } else if (arg === '-tw') {
                 webSearchTool = true;
+            } else if (arg === '-fs' && arguments[i + 1]) {
+                fileSearchVectorStore = arguments[i + 1];
+                i++;
+            } else if (arg === '-co') {
+                codeInterpreterTool = true;
+            } else if (arg === '-store' && arguments[i + 1]) {
+                storeParam = arguments[i + 1] === 'true' || arguments[i + 1] === '1';
+                i++;
             } else if (arg === '-nt') {
                 noThoughts = true;
             } else if (arg === '-api' && arguments[i + 1]) {
@@ -714,7 +729,7 @@ const requestData = {
 
 for (const key in openAIOptions) {
     // The Responses API expects the effort setting at reasoning.effort, not reasoning_effort (as in the older Chat Completions API).
-    if (key === 'reasoning_effort') {
+    if (key === 'reasoning_effort' || key === 'reasoning.effort') {
         requestData.reasoning = Object.assign({}, requestData.reasoning, {effort: openAIOptions[key]});
         continue;
     }
@@ -731,6 +746,10 @@ if (systemMsg) {
 
 if (maxTokens) {
     requestData.max_output_tokens = maxTokens;
+}
+
+if (storeParam !== undefined) {
+    requestData.store = storeParam;
 }
 
 if (numResponses > 1 && tools.length > 0) {
@@ -779,8 +798,18 @@ if (webSearchTool) {
     });
 }
 
+// OpenAI builtin hosted tools: these are executed entirely on OpenAI servers, the client
+// only has to configure them; the executed results (e.g. file_search_call / code_interpreter_call
+// items) come back in the same response and are simply ignored when extracting the text.
+if (fileSearchVectorStore) {
+    tools.push({type: 'file_search', vector_store_ids: [fileSearchVectorStore]});
+}
+if (codeInterpreterTool) {
+    tools.push({type: 'code_interpreter'});
+}
+
 // if there are several entries in tools with the same name then complain about that and exit
-const toolNames = tools.map(tool => tool.function.name);
+const toolNames = tools.filter(t => t.function).map(tool => tool.function.name);
 const uniqueToolNames = new Set(toolNames);
 if (toolNames.length !== uniqueToolNames.size) {
     const duplicatedToolNames = toolNames.filter((item, index) => toolNames.indexOf(item) !== index);
@@ -877,8 +906,11 @@ function parseAttributeName(attribute) {
 }
 
 if (tools.length) {
-    // Responses API tool format is flat, not wrapped in a function object
+    // Responses API tool format is flat, not wrapped in a function object.
+    // Custom function tools are mapped to the flat format; hosted tools (e.g. file_search,
+    // code_interpreter) already are in the right format and are passed through unchanged.
     requestData.tools = tools.map(tool => {
+        if (!tool.function) return tool; // hosted / other tool config, pass through
         const f = tool.function;
         const t = {type: 'function', name: f.name, description: f.description, parameters: f.parameters};
         if (f.strict !== undefined) t.strict = f.strict;
@@ -1013,7 +1045,18 @@ function contentToText(content) {
 /** Builds the Responses API input array from the conversation messages. */
 function buildInput() {
     // merge consecutive non-tool, non-tool-output items is not strictly needed; just map all
-    return messages.map(messageToInput);
+    const input = [];
+    for (const message of messages) {
+        // Reprise reasoning items (with encrypted_content) immediately before their assistant message,
+        // so reasoning is preserved across stateless (store:false) turns.
+        if (message.role === 'assistant' && message.reasoning && message.reasoning.length) {
+            for (const r of message.reasoning) {
+                input.push({type: 'reasoning', encrypted_content: r.encrypted_content});
+            }
+        }
+        input.push(messageToInput(message));
+    }
+    return input;
 }
 
 /** Extracts the assistant chat-format message from a Responses API response. */
@@ -1031,6 +1074,11 @@ function assistantMessageFromResponse(responseData) {
         .filter(item => item.type === 'function_call')
         .map(item => ({id: item.call_id, type: 'function', function: {name: item.name, arguments: item.arguments}}));
     if (toolCalls.length) msg.tool_calls = toolCalls;
+    // Preserve reasoning items (with encrypted_content) for replay in stateless (store:false) conversations.
+    const reasoningItems = responseData.output
+        .filter(item => item.type === 'reasoning' && item.encrypted_content)
+        .map(item => ({type: 'reasoning', encrypted_content: item.encrypted_content}));
+    if (reasoningItems.length) msg.reasoning = reasoningItems;
     return msg;
 }
 
@@ -1039,6 +1087,11 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 /** Performs a single Responses API call and returns the parsed response object (handling retries and abbreviation). */
 async function doRequest(attempt = 1) {
     requestData.input = buildInput();
+    // When we replay preserved (encrypted) reasoning items, tell the API to render the reasoning
+    // from all prior turns rather than only the current one.
+    if (requestData.input.some(item => item.type === 'reasoning')) {
+        requestData.reasoning = Object.assign({}, requestData.reasoning, {context: 'all_turns'});
+    }
     if (verbose) {
         console.error('URI: ', apiURL);
         console.error("Request: ", JSON.stringify(requestData, null, 4));
