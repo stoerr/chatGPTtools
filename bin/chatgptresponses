@@ -100,8 +100,11 @@ Tooling options:
   -tt             [T]hink [t]ool - add a pseudo tool the AI can write thoughts to, e.g. for some chain of thought prompting
                   when you want JSON output that doesn't have room for discussion. Outputs the thoughts to stderr.
   -tw             [T]ool [w]eb search - add a web search tool that submits a query to gpt-5-search-api and returns the result.
+  -ws             OpenAI hosted [w]eb [s]earch tool (runs server-side). Distinct from -tw, which uses a custom client-side search.
   -fs vectorstore [F]ile [s]earch - add the OpenAI hosted file_search tool for the given vector store id.
   -co             [C]ode interpreter - add the OpenAI hosted code_interpreter tool (runs python on OpenAI servers).
+  -gi [image model] OpenAI hosted [g]en[ i]mage tool - have the model create images. Generated image(s) are saved to files and
+                  their paths printed. Optional image model (default gpt-image-2.5-flare), e.g. -gi gpt-image-2.5-sunburst.
   -store val      Set the [store] parameter (true/false) of the OpenAI Responses API. Default true. Use false for stateless
                   operation with zero retention; then reasoning items are returned with encrypted_content.
 
@@ -168,6 +171,8 @@ let webSearchTool = false;
 let noThoughts = false;
 let fileSearchVectorStore = undefined;
 let codeInterpreterTool = false;
+let hostedWebSearchTool = false;
+let imageGenerationModel = undefined;
 let storeParam = undefined;
 
 const headers = {
@@ -449,6 +454,14 @@ function parseArguments(arguments, cwd) {
                 i++;
             } else if (arg === '-co') {
                 codeInterpreterTool = true;
+            } else if (arg === '-ws') {
+                hostedWebSearchTool = true;
+            } else if (arg === '-gi') {
+                imageGenerationModel = 'gpt-image-2.5-flare';
+                if (arguments[i + 1] && !arguments[i + 1].startsWith('-')) {
+                    imageGenerationModel = arguments[i + 1];
+                    i++;
+                }
             } else if (arg === '-store' && arguments[i + 1]) {
                 storeParam = arguments[i + 1] === 'true' || arguments[i + 1] === '1';
                 i++;
@@ -807,6 +820,12 @@ if (fileSearchVectorStore) {
 if (codeInterpreterTool) {
     tools.push({type: 'code_interpreter'});
 }
+if (hostedWebSearchTool) {
+    tools.push({type: 'web_search'});
+}
+if (imageGenerationModel) {
+    tools.push({type: 'image_generation', model: imageGenerationModel});
+}
 
 // if there are several entries in tools with the same name then complain about that and exit
 const toolNames = tools.filter(t => t.function).map(tool => tool.function.name);
@@ -1079,6 +1098,11 @@ function assistantMessageFromResponse(responseData) {
         .filter(item => item.type === 'reasoning' && item.encrypted_content)
         .map(item => ({type: 'reasoning', encrypted_content: item.encrypted_content}));
     if (reasoningItems.length) msg.reasoning = reasoningItems;
+    // Collect generated images (base64) so they can be saved to files and their paths printed.
+    const images = responseData.output
+        .filter(item => item.type === 'image_generation_call' && item.result)
+        .map(item => item.result);
+    if (images.length) msg.images = images;
     return msg;
 }
 
@@ -1212,6 +1236,19 @@ function onContent(assistantMessage) {
         }
     }
     console.log(output);
+    // Save any generated images (base64) to files and print their paths, so the user can view them.
+    if (assistantMessage.images && assistantMessage.images.length) {
+        for (let idx = 0; idx < assistantMessage.images.length; idx++) {
+            const ts = Date.now();
+            const filename = path.resolve(process.cwd(), `chatgpt-image-${ts}-${idx}.png`);
+            try {
+                fs.writeFileSync(filename, Buffer.from(assistantMessage.images[idx], 'base64'));
+                console.log('Image saved to: ' + filename);
+            } catch (e) {
+                console.error('Error: Could not save generated image to ' + filename + ': ' + e.message);
+            }
+        }
+    }
     maybeContinueConversation();
 }
 
