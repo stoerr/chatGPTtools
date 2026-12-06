@@ -102,7 +102,9 @@ Tooling options:
   -tw             [T]ool [w]eb search - add a web search tool that submits a query to gpt-5-search-api and returns the result.
   -ws             OpenAI hosted [w]eb [s]earch tool (runs server-side). Distinct from -tw, which uses a custom client-side search.
   -fs vectorstore [F]ile [s]earch - add the OpenAI hosted file_search tool for the given vector store id.
-  -co             [C]ode interpreter - add the OpenAI hosted code_interpreter tool (runs python on OpenAI servers).
+  -co [mem]       [C]ode interpreter - add the OpenAI hosted code_interpreter tool (runs python on OpenAI servers).
+                  Runs in an auto-created sandbox container that is reused across messages. Optional memory limit
+                  [mem] (1g|4g|16g|64g, default 1g) applies for the whole life of the container.
   -gi [file] [image model] OpenAI hosted [g]en[ i]mage tool - have the model create images. Generated image(s) are saved to
                   file (default chatgpt-image-<timestamp>.png; multiple images get an index suffix like <file>-2.png). Optional
                   image model (default gpt-image-2.5-flare), e.g. -gi otter.png gpt-image-2.5-sunburst.
@@ -172,6 +174,7 @@ let webSearchTool = false;
 let noThoughts = false;
 let fileSearchVectorStore = undefined;
 let codeInterpreterTool = false;
+let codeInterpreterMemoryLimit = undefined;
 let hostedWebSearchTool = false;
 let imageGenerationModel = undefined;
 let imageOutputFile = undefined;
@@ -456,6 +459,10 @@ function parseArguments(arguments, cwd) {
                 i++;
             } else if (arg === '-co') {
                 codeInterpreterTool = true;
+                if (arguments[i + 1] && /^(1g|4g|16g|64g)$/i.test(arguments[i + 1])) {
+                    codeInterpreterMemoryLimit = arguments[i + 1].toLowerCase();
+                    i++;
+                }
             } else if (arg === '-ws') {
                 hostedWebSearchTool = true;
             } else if (arg === '-gi') {
@@ -825,7 +832,9 @@ if (fileSearchVectorStore) {
     tools.push({type: 'file_search', vector_store_ids: [fileSearchVectorStore]});
 }
 if (codeInterpreterTool) {
-    tools.push({type: 'code_interpreter'});
+    const container = {type: 'auto'};
+    if (codeInterpreterMemoryLimit) container.memory_limit = codeInterpreterMemoryLimit;
+    tools.push({type: 'code_interpreter', container});
 }
 if (hostedWebSearchTool) {
     tools.push({type: 'web_search'});
