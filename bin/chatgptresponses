@@ -103,8 +103,9 @@ Tooling options:
   -ws             OpenAI hosted [w]eb [s]earch tool (runs server-side). Distinct from -tw, which uses a custom client-side search.
   -fs vectorstore [F]ile [s]earch - add the OpenAI hosted file_search tool for the given vector store id.
   -co             [C]ode interpreter - add the OpenAI hosted code_interpreter tool (runs python on OpenAI servers).
-  -gi [image model] OpenAI hosted [g]en[ i]mage tool - have the model create images. Generated image(s) are saved to files and
-                  their paths printed. Optional image model (default gpt-image-2.5-flare), e.g. -gi gpt-image-2.5-sunburst.
+  -gi [file] [image model] OpenAI hosted [g]en[ i]mage tool - have the model create images. Generated image(s) are saved to
+                  file (default chatgpt-image-<timestamp>.png; multiple images get an index suffix like <file>-2.png). Optional
+                  image model (default gpt-image-2.5-flare), e.g. -gi otter.png gpt-image-2.5-sunburst.
   -store val      Set the [store] parameter (true/false) of the OpenAI Responses API. Default true. Use false for stateless
                   operation with zero retention; then reasoning items are returned with encrypted_content.
 
@@ -173,6 +174,7 @@ let fileSearchVectorStore = undefined;
 let codeInterpreterTool = false;
 let hostedWebSearchTool = false;
 let imageGenerationModel = undefined;
+let imageOutputFile = undefined;
 let storeParam = undefined;
 
 const headers = {
@@ -458,6 +460,11 @@ function parseArguments(arguments, cwd) {
                 hostedWebSearchTool = true;
             } else if (arg === '-gi') {
                 imageGenerationModel = 'gpt-image-2.5-flare';
+                // optional output image filename (e.g. otter.png) and optional image model
+                if (arguments[i + 1] && !arguments[i + 1].startsWith('-') && /\.(png|jpe?g|webp|gif)$/i.test(arguments[i + 1])) {
+                    imageOutputFile = arguments[i + 1];
+                    i++;
+                }
                 if (arguments[i + 1] && !arguments[i + 1].startsWith('-')) {
                     imageGenerationModel = arguments[i + 1];
                     i++;
@@ -1239,8 +1246,19 @@ function onContent(assistantMessage) {
     // Save any generated images (base64) to files and print their paths, so the user can view them.
     if (assistantMessage.images && assistantMessage.images.length) {
         for (let idx = 0; idx < assistantMessage.images.length; idx++) {
-            const ts = Date.now();
-            const filename = path.resolve(process.cwd(), `chatgpt-image-${ts}-${idx}.png`);
+            let filename;
+            if (imageOutputFile) {
+                // user-specified name; disambiguate multiple images with an index suffix on the basename
+                const ext = path.extname(imageOutputFile);
+                const base = imageOutputFile.slice(0, imageOutputFile.length - ext.length);
+                filename = assistantMessage.images.length > 1
+                    ? `${base}-${idx + 1}${ext}`
+                    : imageOutputFile;
+            } else {
+                const ts = Date.now();
+                filename = `chatgpt-image-${ts}-${idx}.png`;
+            }
+            filename = path.resolve(process.cwd(), filename);
             try {
                 fs.writeFileSync(filename, Buffer.from(assistantMessage.images[idx], 'base64'));
                 console.log('Image saved to: ' + filename);

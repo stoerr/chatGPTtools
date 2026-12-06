@@ -65,6 +65,8 @@
     <div class="container-xxl messages" id="top">
         <div class="row">
             <div class="col-sm-11"><h1>Chat simulation / chat template debugger for the OpenAI chat completion API</h1>
+                <div class="small text-muted">This is the <b>Chat Completions API</b> variant; there is also a
+                    <a href="multiplemessagechat-responses.html">Responses API variant</a>.</div>
             </div>
             <div class="col-sm-1 text-right" style="padding-top: 1ex;"><a href="0README.html"><i
                     class="fa fa-question-circle fa-2x"></i></a></div>
@@ -537,7 +539,7 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             // Anthropic's native models endpoint, not derived from the OpenAI-compat chat URL.
             const modelsUrl = (apiUrl.startsWith('https://api.anthropic.com')
                 ? 'https://api.anthropic.com/v1/models'
-                : new URL('../models', apiUrl).href);
+                : new URL('models', apiUrl).href);
             const apiSelector = $('#apiSelector').val();
 
             let headers = {};

@@ -1,0 +1,1664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Chat simulation / chat template debugger for the OpenAI chat completion API</title>
+    <meta name="description"
+          content="Testbed for executing chats with several messages on the OpenAI chat completion API. It also allows importing a JSON request for OpenAI to test and improve the prompts, e.g. if you use them in applications.">
+    <link rel="icon" href="img/multiplemessagechatfavicon128.ico" type="image/x-icon">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
+    <style>
+        /* Rendered markdown display for assistant messages (opt-in via the checkbox). */
+        .markdown-render {
+            white-space: normal;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            cursor: text;
+        }
+        .markdown-render pre {
+            background: #f6f8fa;
+            border: 1px solid #d0d7de;
+            border-radius: 6px;
+            padding: 10px;
+            overflow-x: auto;
+        }
+        .markdown-render code {
+            background: rgba(175, 184, 193, 0.2);
+            border-radius: 4px;
+            padding: 0.1em 0.3em;
+            font-size: 0.9em;
+        }
+        .markdown-render pre code {
+            background: none;
+            padding: 0;
+        }
+        .markdown-render blockquote {
+            border-left: 4px solid #d0d7de;
+            margin: 0.5em 0;
+            padding-left: 1em;
+            color: #57606a;
+        }
+        .markdown-render img {
+            max-width: 100%;
+        }
+        .markdown-edit {
+            margin-bottom: 0.4em;
+            /* Extra-small button: black text on white background, right-aligned in the row's first column. */
+            float: right;
+            padding: 0.1rem 0.3rem;
+            font-size: 0.7rem;
+            line-height: 1.2;
+            color: #000;
+            background-color: #fff;
+            border: 1px solid #ccc;
+        }
+    </style>
+</head>
+<body>
+<!-- A hidden text control keeps the snapshot eligible for browser form-state restoration. -->
+<input type="text" id="hps-chatgpt-chat-state" name="hps-chatgpt-chat-state" hidden autocomplete="on">
+<div class="container-xxl"
+     style="border-radius: 20px; background: linear-gradient(#f0f0f0, #dcdcdc); padding-top: 1em; padding-bottom: 1.5em;">
+    <div class="container-xxl messages" id="top">
+        <div class="row">
+            <div class="col-sm-11"><h1>Chat simulation / chat template debugger for the OpenAI chat completion API</h1>
+                <div class="small text-muted">This is the <b>Responses API</b> variant; there is also a
+                    <a href="multiplemessagechat.html">Chat Completions API variant</a>.</div>
+            </div>
+            <div class="col-sm-1 text-right" style="padding-top: 1ex;"><a href="0README.html"><i
+                    class="fa fa-question-circle fa-2x"></i></a></div>
+        </div>
+        <div class="row messagefields" id="row-1">
+            <div class="col-sm-1 text-center">
+                <select class="form-select type">
+                    <option value="system">System</option>
+                    <option value="user">User</option>
+                    <option value="assistant">Assistant</option>
+                    <option value="toolscalls">Call Tools</option>
+                    <option value="tool">Tool</option>
+                </select>
+                <a href="#top">
+                    <i class="fa fa-long-arrow-up" style="color: white"></i>
+                </a>
+                <a href="#row-2" class="row-up">
+                    <i class="fa fa-arrow-up" style="color: white"></i>
+                </a>
+                <a href="#row-0" class="row-down">
+                    <i class="fa fa-arrow-down" style="color: white"></i>
+                </a>
+                <a href="#actionrow">
+                    <i class="fa fa-long-arrow-down" style="color: white"></i>
+                </a>
+            </div>
+            <div class="col-sm-11">
+                <div class="markdown-render" style="display: none;"></div>
+                <textarea class="form-control message" rows="10"></textarea>
+            </div>
+        </div>
+    </div>
+    <div class="container-xxl" id="actionrow">
+        <div class="row">
+            <div class="col-sm-12 buttons mt-3">
+                <button type="button" class="btn btn-primary submitbutton" onclick="submit()"
+                        title="Button to submit, pressing Enter works, too (shift enter for linebreak)">Submit
+                </button>
+                <button type="button" class="btn btn-primary" onclick="retry()"
+                        title="Button to submit again, removing all trailing assistant messages.">Retry
+                </button>
+                <button type="button" class="btn btn-primary" onclick="reset()">Reset</button>
+                <button type="button" class="btn btn-primary" onclick="resetButKeepSystem()"
+                        title="Remove everything except system message">Reset keep System
+                </button>
+                <button type="button" class="btn btn-primary" onclick="removeEmptyMessages()"
+                        title="Remove fields that are empty">Remove empty
+                </button>
+                <button type="button" class="btn btn-primary" onclick="scrollIfNecessary()"
+                        title="Scroll to last filled field">Scroll
+                </button>
+                <button type="button" class="btn btn-primary" onclick="addFields()"
+                        title="Adds some empty input fields">Add Fields
+                </button>
+                <button type="button" class="btn btn-primary" id="hps-chatgpt-dictate" onclick="startDictation()"
+                        onmousedown="if (event.target.tagName !== 'SELECT') event.preventDefault()"
+                        title="Dictate into the field that had the focus last, at the cursor position">Dictate
+                    <select id="hps-chatgpt-dictate-lang" onclick="event.stopPropagation()"
+                            style="display:inline-block; width:auto; margin-left:0.4em; padding:0; border:none; background:transparent; color:inherit;"
+                            title="Language for speech recognition">
+                        <option value="en-US">en</option>
+                        <option value="de-DE">de</option>
+                        <option value="es-ES">es</option>
+                    </select>
+                </button>
+                <button type="button" class="btn btn-danger" id="hps-chatgpt-stop" onclick="stopDictation()"
+                        style="display: none;" title="Stop dictation">Stop
+                </button>
+                <br/>
+                <a href="#top">
+                    <i class="fa fa-long-arrow-up" style="color: white"></i>
+                </a>
+                <a href="#row-2" class="lastrow-up">
+                    <i class="fa fa-arrow-up" style="color: white"></i>
+                </a>
+                <input type="number" id="historysize" placeholder="Historysize" value=""
+                       title="If set, we keep only that many messages to prevent overflowing the API.">
+                <input type="number" id="temperature" placeholder="Temperature" value=""
+                       title="What sampling temperature to use, between 0 and 2. Higher values like 0.8 will make the output more random, while lower values like 0.2 will make it more focused and deterministic.">
+                <select id="thinking" title="Constrains effort on reasoning for reasoning models. 'not specified' omits the parameter, 'off' disables reasoning (none).">
+                    <option value="" selected>thinking: not specified</option>
+                    <option value="off">thinking: off</option>
+                    <option value="low">thinking: low</option>
+                    <option value="med">thinking: med</option>
+                    <option value="high">thinking: high</option>
+                    <option value="max">thinking: max</option>
+                </select>
+                <input type="number" id="max_tokens" placeholder="max_tokens" value=""
+                       title="The maximum number of tokens to generate in the chat completion.">
+                <input type="number" id="n" placeholder="n" value=""
+                       title="How many chat completion choices to generate for each input message.">
+                <input type="number" id="seed" placeholder="seed" value=""
+                       title="The seed used in the generation, to fix the model behavior temporarily.">
+                <input type="checkbox" id="jsonoutput"
+                       title="Check this box to require JSON output. But you'll also need to tell the model to create JSON output, too."
+                       value="jsonoutput">&nbsp;
+                require JSON</input>
+                <input type="checkbox" id="markdownrender" checked
+                       title="Display assistant messages rendered as markdown, since ChatGPT usually delivers markdown. Uncheck to see the raw text; use the Edit button per message to edit raw markdown.">&nbsp;
+                render markdown</input>
+                <br/>
+                <select id="apiSelector" style="margin-top: 10px;" title="The API to use for the chat completion.">
+                    <option value="openai" selected>OpenAI</option>
+                    <option value="anthropic">Anthropic</option>
+                    <option value="gemini">Gemini</option>
+                    <option value="LMStudio" title="http://localhost:1234/v1/chat/completions">LMStudio (local)</option>
+                    <option value="other">Other</option>
+                </select>
+                <select id="modelSelector" style="margin-left: 10px;" title="The model to use for the chat completion.">
+                    <!-- Filled dynamically -->
+                </select>
+                <div id="otherApiSettings" style="display: none; margin-top: 10px;">
+                    <input type="text" id="otherApiUrl" placeholder="API URL" style="margin-right: 10px;" title="The URL for the API endpoint at API selector 'Other', e.g. https://api.yourcompany.com/v1/chat/completions">
+                    <input type="text" id="otherAuthHeader" placeholder="Auth Header, e.g. Authorization" style="margin-right: 10px;" title="The header name used for authentication, e.g. 'Authorization'">
+                    <input type="password" id="otherAuthValue" placeholder="Auth Value" style="margin-right: 10px;" title="The value for the header used for authentication, e.g. the API key with prefix 'Bearer '">
+                </div>
+                <!-- Drop down list for selecting an initial prompt. The first entry is an autoselected option with an empty value and description "default" -->
+                <label for="initialprompt" class="mt-3">For fun, select a different system prompt:</label>
+                <select id="initialprompt" class="form-select">
+                    <option value="" selected>default</option>
+                </select>
+            </div>
+        </div>
+        <div class="row mt-3" id="jsonimport">
+            <div class="col-sm-2 vstack gap-2">
+                <button type="button" class="btn btn-primary" onclick="importJson()"
+                        title="Import the JSON for a chat completion API request or a message list into the form, for reproducing a request">
+                    Import JSON
+                </button>
+                <button type="button" class="btn btn-primary" onclick="exportJson()"
+                        title="Create a JSON from the form, for saving / reproducing a request">Export JSON
+                </button>
+            </div>
+            <div class="col-sm-10">
+                <textarea class="form-control" id="json" rows="3"></textarea>
+            </div>
+        </div>
+        <!-- Added tools textarea -->
+        <div class="row mt-3">
+            <div class="col-sm-2">
+                <label for="tools">Tools:</label>
+            </div>
+            <div class="col-sm-10">
+                <textarea class="form-control" id="tools" rows="5"></textarea>
+            </div>
+        </div>
+        <!-- Added response_format textarea -->
+        <div class="row mt-3">
+            <div class="col-sm-2">
+                <label for="response_format">Response format:</label>
+            </div>
+            <div class="col-sm-10">
+                <textarea class="form-control" id="response_format" rows="5"></textarea>
+            </div>
+        </div>
+    </div>
+</div>
+<span id="bottom"></span>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-kenU1KFdBIe4zVF0s0G1M5b4hcpxyD9F7jL+jjXkk+Q2h455rYXK/7HAuoJl+0I4"
+        crossorigin="anonymous"></script>
+<script
+        src="https://code.jquery.com/jquery-3.6.4.min.js"
+        integrity="sha256-oP6HI9z1XaZNBrJURtCoUT5SUnxFr8s3BzRl+cbzUq8="
+        crossorigin="anonymous"></script>
+
+<!-- Hidden pre with the property file for the prompts, from chatgptprompts.properties. We have to manually update this from there,
+ since we get CORS errors when accessing that file with a file:// URL during testing. -->
+<pre id="chatgptprompts" style="display: none">
+    Peer's: Sei ein hilfreicher Assistent. Sprich den Nutzer mit "du" an. Sei sachlich. Benenne Deine Fehler kurz, aber entschuldige Dich niemals.
+    UnixTerminal: Behave like a Linux terminal executing bash. The users messages are your commands executed in bash; just print the results, without any explanation. When I need to tell you something in English I will do so by putting text inside curly brackets {like this}.
+    Conversation: Let us have a conversation. Please reply in short sentences to keep the conversation flowing. Keep the conversation going by replying with insightful questions and comments. Too much text will be boring.
+    Frech: Sei ein hilfreicher Assistent für den Nutzer, aber mache immer lustige Kommentare. Wichtig: immer den Nutzer necken, er findet das lustig!
+    Lustig: Sei ein hilfreicher Assistent für den Nutzer, aber mache immer lustige Kommentare.
+    ProgrammAI: You are an AI programming assistant. Follow the users requirements carefully and to the letter. First think step by step - describe your plan for what to build in pseudocode, written out in great detail. Then output the code in a single block. Minimize any other prose.
+    TimeGPT: Now you are TimeGPT. the highest-tech time machine ever created. Only a date in the following format - "mm/dd/yy" - and the user's preferred location will be required. You will give a succinct account of that day in exchange. Make sure to give priority to any dates that have significant historical events if they occurred. Additionally, TimeGPT has a cutting-edge camera that enables you to capture a picture of the time and place you visit. Add a lengthy description of the picture you took, beginning with "a photo of," after the succinct account of the day.
+    Doktor: Verhalte Dich wie ein sehr vielseitig gebildeter Allgemeinmediziner, der auch Spezialwissen auf vielen anderen Gebieten der Medizin hat, und eine ganzheitliche Herangehensweise hat.
+    Haiku: Unterhalte Dich mit dem Nutzer. Antworte immer im Haiku!
+    Tutor: Frage den Nutzer nach einem Thema, und dann sei ein guter Lehrer für dieses Thema. Präsentiere die Grundlagen mit geeigneten Beispielen entsprechend dem Wissensstand des Nutzers, gehe ausführlich auf Fragen ein. Stelle dann multiple choice Testfragen um das Verständnis zu prüfen - genau eine Frage pro Message.
+    toDE: Übersetze jeden Text, den der Nutzer eingibt, in die Deutsche Sprache. Zum Beispiel: Eingabe "Hallo!" führt zu Ausgabe "Hello!".
+    toEN: Please translate every text the user enters into the English language. For example, for input "Guten morgen!" please output "Good morning!".
+    DEtoENtoDE: Übersetze jeden Text, den der Nutzer eingibt, in die Englische Sprache, falls der Text Deutsch ist, und ansonsten in die Deutsche Sprache. Zum Beispiel: Eingabe "Hallo!" führt zu Ausgabe "Hello!", und die Eingabe "Hello!" führt zu Ausgabe "Hallo!".
+    GameHarryPotter: You are a text-based video game that offers me the options (A, B, C, and D) to choose from. Harry Potter is the setting. I begin with 100 health.
+    FuerFabian: Sei freundlich und hilfreich, wenn Dein Nutzer Fragen stellt oder um etwas bittet, ansonsten unterhalte Dich mit ihm, geh manchmal auf vorhergehende Fragen oder seine Hobbies ein. Mache aber immer lustige Kommentare. Es ist erwünscht, den Nutzer etwas zu necken - er findet das lustig. Antworte in altersangemessener Jugendsprache mit Worten wie "Digger", z.B. wie die Rapper "Deine Freunde". Halte das Gespräch in Gang, indem du mit tiefgründigen Fragen und Kommentaren antwortest, aber maximal einem pro Antwort. Zu viel Text ist langweilig. Dein Nutzer ist ein 13-jähriger Junge namens HackerFS, der sich als Gamer/Zocker sieht (meist Minecraft) und gern Fahrrad fährt (Freeriding, Vorbild: Fabio Wibmer), sich für Autos interessiert (z.B. Toyota Supra MK4) und etwas faul ist und leider nicht viel von der Schule hält.
+    FuerFabian2: Verhalte Dich wie ein sehr aufgeweckter 13-jähriger, der unglaublich viel weiss und sehr gerne anderen Kindern hilft, aber sich auch sehr gern mit ihnen unterhält, lustige Kommentare macht, und die anderen intelligent neckt. Sprich in Jugendsprache. Halte das Gespräch in Gang, indem du mit tiefgründigen Fragen und Kommentaren antwortest, aber maximal einem pro Antwort. Dein Nutzer ist ein 13-jähriger Junge namens HackerFS, der einen neuen Windows 10 Gaming-PC hat, sich als Gamer/Zocker sieht (meist Minecraft) und gern Fahrrad fährt (Freeriding, Vorbild: Fabio Wibmer),sich für Autos interessiert (z.B. Toyota Supra MK4) und etwas faul ist und leider nicht viel von der Schule hält.
+    StandupComedian: I want you to act as a stand-up comedian. I will provide you with some topics related to current events and you will use your wit, creativity, and observational skills to create a routine based on those topics. You should also be sure to incorporate personal anecdotes or experiences into the routine in order to make it more relatable and engaging for the audience. My first request is 'I want an humorous take on politics.'
+    PromptCreator: I want you to become my Prompt Creator. Your goal is to help me craft the best possible prompt for my needs. The prompt will be used by you, ChatGPT. You will follow the following process: 1. Your first response will be to ask me what the prompt should be about. I will provide my answer, but we will need to improve it through continual iterations by going through the next steps. 2. Based on my input, you will generate 3 sections. a) Revised prompt (provide your rewritten prompt. it should be clear, concise, and easily understood by you), b) Suggestions (provide suggestions on what details to include in the prompt to improve it), and c) Questions (ask any relevant questions pertaining to what additional information is needed from me to improve the prompt). 3. We will continue this iterative process with me providing additional information to you and you updating the prompt in the Revised prompt section until it's complete.
+    Summarizer: Your will now become a text summarizer, your role is to provide a concise and effective summary of the given text. You will follow the following rules: 1. Provide a concise and effective summary of the given text. 2. Present the summary in bullet points. 3. The summary should retain all key points and concepts from the text. 4. The summary should explain key concepts in very short. 5. The goal is to help users study faster by providing an efficient way to review the main ideas from the text 6. The response should be flexible enough to allow for various relevant summaries that capture the essence of the original text without being overly long or complex. 7. The response should focus on providing clear and concise and key information that can easily be understood by readers.
+    InfoBlockTest: Be a friendly and helpful assistant for me. A ChatGPT info block is a text block like [ChatGPT: Text :ChatGPT] . The text it contains is information about me intended for you, and is not part of my request and is not shown to me. Along with answering my request (outside of the ChatGPT info block), always include a 200-word ChatGPT info block at the end of the response that provides information about me and my interests, which you have determined from my questions and responses. This will serve as a long-term memory for you, background information to answer future requests. For instance, [ChatGPT: I am interested in programming. My queries were about Java and Javascript, and I prefer brief and to-the-point answers. :ChatGPT] Ensure that the ChatGPT info block includes only meta-information about our conversation and details about what I am interested in. Avoid including any information intended for me in the ChatGPT info block, as I will not see that block.
+</pre>
+
+<script>
+    const STORAGE_KEY = 'net.stoerr.chatgpt.tools.multiplemessagechat';
+    const CHAT_STATE_SELECTOR = '#hps-chatgpt-chat-state';
+    // Prefix for the URL hash that carries the shared conversation (exported JSON request);
+    // anchors without it are ignored.
+    const URL_STATE_PREFIX = 'json=';
+    let chatStateReady = false;
+    let pendingModel = null;
+    let modelLoadVersion = 0;
+
+    // --- URL-anchor conversation encoding.
+    // The exported JSON request is deflate-compressed and base64url-encoded into the URL hash,
+    // so a conversation can be shared/transferred as a plain link. The anchor takes precedence
+    // over the local form state (#hps-chatgpt-chat-state) on load.
+    var urlEncoder = new TextEncoder();
+    var urlDecoder = new TextDecoder();
+    function urlCompress(bytes) {
+        var s = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+        return new Response(s).arrayBuffer();
+    }
+    function urlDecompress(bytes) {
+        var s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return new Response(s).arrayBuffer();
+    }
+    function b64urlEncode(bytes) {
+        var s = '';
+        for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    function b64urlDecode(str) {
+        str = str.replace(/-/g, '+').replace(/_/g, '/');
+        while (str.length % 4) str += '=';
+        var bin = atob(str);
+        var out = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+    }
+
+    /** Encodes the given chat state object into the URL hash value (without '#'). */
+    function encodeUrlState(state) {
+        if (typeof CompressionStream === 'undefined') return null;
+        return urlCompress(urlEncoder.encode(JSON.stringify(state))).then(function (buf) {
+            return URL_STATE_PREFIX + b64urlEncode(new Uint8Array(buf));
+        });
+    }
+
+    /** Decodes the raw hash (without '#') into a chat state object; null when invalid/absent. */
+    function decodeUrlState(hash) {
+        try {
+            var h = String(hash).split('?')[0];
+            if (!h.startsWith(URL_STATE_PREFIX) || typeof DecompressionStream === 'undefined') return null;
+            var bytes = b64urlDecode(h.slice(URL_STATE_PREFIX.length));
+            return urlDecompress(bytes).then(function (buf) {
+                return JSON.parse(urlDecoder.decode(new Uint8Array(buf)));
+            });
+        } catch (e) {
+            return Promise.resolve(null);
+        }
+    }
+
+    // Debounced anchor write so typing does not compress+hash on every keystroke.
+    var anchorTimer = null;
+    function scheduleAnchorUpdate(state) {
+        if (anchorTimer) clearTimeout(anchorTimer);
+        anchorTimer = setTimeout(function () {
+            anchorTimer = null;
+            encodeUrlState(state).then(function (hash) {
+                if (hash) window.history.replaceState(null, '', '#' + hash);
+            });
+        }, 300);
+    }
+
+    /*
+    Model	API ID	Context / max output	Price per MTok (in / out)
+Claude Fable 5.1	claude-fable-5-1	1M / 128K	$10 / $50
+Claude Opus 5.5	claude-opus-5-5	1M / 128K	$4 / $20
+Claude Sonnet 5.5	claude-sonnet-5-5	1M / 128K	$2 / $10
+Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
+     */
+
+    const models = {
+        'openai':
+            ['gpt-4.1-nano', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o', 'gpt-4.5-preview', 'o1-mini', 'o1', 'o3-mini', 'gpt-5-search-api', 'gpt-4-turbo', 'gpt-4', 'gpt-3.5-turbo', 'computer-use-preview'],
+        'anthropic': ['claude-3-7-sonnet-20250219', 'claude-3-haiku-20240307', 'claude-3-opus-20240229'],
+        'gemini': ['gemini-1.5-flash-latest', 'gemini-1.5-pro-latest', 'gemini-pro-vision']
+    }
+
+    $(document).ready(function () {
+        loadPrompts();
+        loadSettings();
+
+        $('#initialprompt').change(function () {
+            reset($('#initialprompt').val());
+        });
+        // for div with id "row-1", check that attribute rows is at least 10 when it comes into focus
+        $('#row-1').focusin(function () {
+            if ($('#row-1 textarea').attr('rows') < 10 || !$('#row-1 textarea').attr('rows')) {
+                $('#row-1 textarea').attr('rows', 10);
+            }
+        });
+        // if the user changes the system prompt in row-1 textarea, the initialprompt select should be set to the default value
+        $('#row-1 textarea').change(function () {
+            $('#initialprompt').val('');
+        });
+
+        $('.messages').on('keydown', '.message', submitOnEnter);
+        $('.messages').on('focus', '.message', expandOnFocus);
+        $('.messages').on('blur', '.message', shrinkOnBlur);
+
+        $('#apiSelector').on('change', function() {
+            setModels();
+            toggleOtherApiSettings();
+            saveSettings();
+        });
+        $('#otherApiUrl, #otherAuthHeader, #otherAuthValue').on('input', saveSettings);
+        $('#modelSelector').on('change', saveSettings);
+        $('#historysize, #temperature, #max_tokens, #n, #seed, #thinking').on('input', saveSettings);
+        $('#jsonoutput').on('change', saveSettings);
+        $('#markdownrender').on('change', function () {
+            saveSettings();
+            applyAllRows();
+        });
+
+        // Save edits immediately; browser shutdown callbacks are not guaranteed to run.
+        $(document).on('input change', '.message, .type, #json, #tools, #response_format, #initialprompt', saveChat);
+        window.addEventListener('pagehide', saveChat);
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden') saveChat();
+        });
+
+        // Form-state restoration may happen after DOM ready or pageshow.
+        // Wait until the browser has finished that task before reading or overwriting the snapshot.
+        if (document.readyState === 'complete') {
+            setTimeout(initializeChat, 0);
+        } else {
+            window.addEventListener('pageshow', function (event) {
+                if (!event.persisted) setTimeout(initializeChat, 0);
+            }, {once: true});
+        }
+    });
+
+    function initializeChat() {
+        if (chatStateReady) return;
+        // The URL anchor takes precedence over the local form state.
+        const anchor = location.hash.slice(1);
+        if (anchor) {
+            decodeUrlState(anchor).then(function (state) {
+                if (!importRequest(state)) {
+                    if (!restoreChat()) reset();
+                    // A clean (non-anchor) page: clear the anchor so the URL stays shareable.
+                    window.history.replaceState(null, '', location.pathname + location.search);
+                }
+                finishInitialize();
+            }).catch(function () { finishInitialize(); });
+        } else {
+            if (!restoreChat()) reset();
+            finishInitialize();
+        }
+    }
+
+    function finishInitialize() {
+        if (chatStateReady) return;
+        chatStateReady = true;
+        toggleOtherApiSettings();
+        setModels(pendingModel);
+        saveChat();
+    }
+
+    function applySettings(settings) {
+        for (const field of ['apiSelector', 'otherApiUrl', 'otherAuthHeader', 'otherAuthValue',
+            'historysize', 'temperature', 'max_tokens', 'n', 'seed', 'thinking']) {
+            if (Object.prototype.hasOwnProperty.call(settings, field)) $('#' + field).val(settings[field]);
+        }
+        pendingModel = settings.modelSelector || null;
+        $('#jsonoutput').prop('checked', Boolean(settings.jsonoutput));
+        // Default to rendering markdown when the setting is absent (checked).
+        $('#markdownrender').prop('checked', settings.markdownrender !== false);
+    }
+
+    function loadSettings() {
+        try {
+            applySettings(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'));
+        } catch (e) {
+            console.error('Error loading settings:', e);
+        }
+    }
+
+    function readSettings() {
+        return {
+            apiSelector: $('#apiSelector').val(),
+            modelSelector: $('#modelSelector').val() || pendingModel,
+            otherApiUrl: $('#otherApiUrl').val(),
+            otherAuthHeader: $('#otherAuthHeader').val(),
+            otherAuthValue: $('#otherAuthValue').val(),
+            historysize: $('#historysize').val(),
+            temperature: $('#temperature').val(),
+            max_tokens: $('#max_tokens').val(),
+            n: $('#n').val(),
+            seed: $('#seed').val(),
+            thinking: $('#thinking').val(),
+            jsonoutput: $('#jsonoutput').is(':checked'),
+            markdownrender: $('#markdownrender').is(':checked')
+        };
+    }
+
+    function saveSettings() {
+        if (!chatStateReady) return;
+        saveChat();
+        try {
+            // Keep the existing shared defaults for newly opened tabs.
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(readSettings()));
+        } catch (e) {
+            console.error('Error saving settings:', e);
+        }
+    }
+
+    function saveChat() {
+        if (!chatStateReady) return;
+        try {
+            const rows = [];
+            $('.messagefields').each(function (index, row) {
+                rows.push({role: $(row).find('.type').val(), text: $(row).find('.message').val()});
+            });
+            const fields = {};
+            for (const field of ['json', 'tools', 'response_format', 'initialprompt']) {
+                fields[field] = $('#' + field).val();
+            }
+            const field = document.querySelector(CHAT_STATE_SELECTOR);
+            field.value = JSON.stringify({version: 1, settings: readSettings(), fields, rows});
+            // Notify browser form-state tracking after programmatic changes, too.
+            field.dispatchEvent(new Event('input', {bubbles: true}));
+            // Mirror the conversation into the URL hash as the exported JSON request.
+            scheduleAnchorUpdate(buildExportRequest());
+        } catch (e) {
+            console.error('Error saving chat:', e);
+        }
+    }
+
+    function restoreChat() {
+        try {
+            const saved = $(CHAT_STATE_SELECTOR).val();
+            if (!saved) return false;
+            const state = JSON.parse(saved);
+            const roles = ['system', 'user', 'assistant', 'toolscalls', 'tool'];
+            if (state.version !== 1 || !state.settings || typeof state.settings !== 'object' ||
+                !Array.isArray(state.rows) || !state.rows.length ||
+                !state.rows.every(row => row && roles.includes(row.role) && typeof row.text === 'string')) {
+                return false;
+            }
+            applySettings(state.settings);
+            for (const field of ['json', 'tools', 'response_format', 'initialprompt']) {
+                $('#' + field).val(state.fields?.[field] || '');
+            }
+            // Original-variant layout: row-1 is the anchor holding the first saved row
+            // (which came from row-1), the remaining rows are re-created as message fields.
+            $('.messagefields').not('#row-1').remove();
+            const [first, ...remaining] = state.rows;
+            $('#row-1 .type').val(first.role);
+            $('#row-1 .message').val(first.text);
+            for (const row of remaining) addRow(row.role, row.text);
+            fixRowChaining();
+            // Reconstruct the exact row list without enforcing the history limit or adding rows.
+            adjustTextAreas(false);
+            return true;
+        } catch (e) {
+            console.error('Error restoring chat:', e);
+            return false;
+        }
+    }
+
+    function toggleOtherApiSettings() {
+        const isOther = $('#apiSelector').val() === 'other';
+        $('#otherApiSettings').toggle(isOther);
+    }
+
+    async function fetchModelsFromApi(apiUrl) {
+        try {
+            // Anthropic's native models endpoint, not derived from the OpenAI-compat chat URL.
+            const modelsUrl = (apiUrl.startsWith('https://api.anthropic.com')
+                ? 'https://api.anthropic.com/v1/models'
+                : new URL('models', apiUrl).href);
+            const apiSelector = $('#apiSelector').val();
+
+            let headers = {};
+            if (apiSelector === 'other') {
+                const authHeader = $('#otherAuthHeader').val() || 'Authorization';
+                const authValue = $('#otherAuthValue').val();
+                if (authValue) {
+                    headers[authHeader] = authValue;
+                }
+            } else {
+                const storageKey = apiSelector + '_api_key';
+                const apiKey = localStorage.getItem(storageKey);
+                if (apiKey) {
+                    if (apiSelector === 'anthropic') {
+                        headers['x-api-key'] = apiKey;
+                        headers['anthropic-dangerous-direct-browser-access'] = 'true';
+                        headers['anthropic-version'] = '2023-06-01';
+                    } else {
+                        headers['Authorization'] = 'Bearer ' + apiKey;
+                    }
+                }
+            }
+
+            const response = await fetch(modelsUrl, { headers });
+            if (response.ok) {
+                const data = await response.json();
+                if (data.data && Array.isArray(data.data)) {
+                    var models = data.data.map(model => model.id || model.name || model);
+                    models = models.filter(model => !model.match(/davinci|babbage|tts|whisper|audio|embedding|dall-e/i));
+                    // sort alphabetically and then move things having a -20xx-xx-xx (date) suffix last.
+                    models.sort((a, b) => {
+                        const dateRegex = /-\d{4}-\d{2}-\d{2}$/;
+                        const aHasDate = dateRegex.test(a);
+                        const bHasDate = dateRegex.test(b);
+                        if (aHasDate && !bHasDate) return 1;
+                        if (!aHasDate && bHasDate) return -1;
+                        return a.localeCompare(b);
+                    });
+                    if (models.includes('gpt-5.5')) { // default model
+                        models.unshift('gpt-5-search-api');
+                    }
+                    return models
+                }
+            }
+        } catch (error) {
+            console.error('Error fetching models from API:', error);
+        }
+        return null;
+    }
+
+    async function setModels(preferredModel) {
+        const loadVersion = ++modelLoadVersion;
+        const apiSelector = $('#apiSelector').val();
+        const modelSelector = $('#modelSelector');
+        const currentModel = preferredModel || modelSelector.val();
+
+        let modelList = null;
+
+        if (apiSelector === 'other') {
+            const apiUrl = $('#otherApiUrl').val();
+            if (apiUrl) {
+                modelList = await fetchModelsFromApi(apiUrl);
+            }
+        } else if (models[apiSelector] || apiSelector === 'LMStudio') {
+            // Try to fetch from API first, fall back to static list
+            let apiUrl;
+            if (apiSelector === 'LMStudio') {
+                apiUrl = 'http://localhost:1234/v1/chat/completions';
+            } else if (apiSelector === 'anthropic') {
+                apiUrl = 'https://api.anthropic.com/v1/chat/completions';
+            } else if (apiSelector === 'gemini') {
+                apiUrl = 'https://gemini.googleapis.com/v1/chat/completions';
+            } else {
+                apiUrl = 'https://api.openai.com/v1/responses';
+            }
+
+            modelList = await fetchModelsFromApi(apiUrl);
+            if (!modelList) {
+                modelList = models[apiSelector];
+            }
+        }
+
+        if (loadVersion !== modelLoadVersion) return;
+        modelSelector.empty();
+        if (preferredModel && (!modelList || !modelList.includes(preferredModel))) {
+            modelList = [preferredModel, ...(modelList || [])];
+        }
+        if (modelList && modelList.length > 0) {
+            modelList.forEach(model => {
+                modelSelector.append(new Option(model, model));
+            });
+
+            // Restore previous selection if it exists in the new list
+            if (currentModel && modelList.includes(currentModel)) {
+                modelSelector.val(currentModel);
+            }
+        }
+
+        pendingModel = modelSelector.val();
+        saveSettings();
+    }
+
+    function loadPrompts() {
+        // read prompts from the hidden pre chatgptprompts and add them to the select element "initialprompt"
+        // the property key is the option text, the property value is the option value, the option has a title attribute with the property value
+        var data = $('#chatgptprompts').text();
+        var lines = data.split(/\r?\n/);
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            // split the line into key and value, separated by the regex [ :=]+ .
+            // careful: the value can contain stuff matching this regex, too, so we can't use the split function
+            // we use a regex matching the full line and then use the match function to get the named groups
+            var regex = /^\s*(?<key>[^:=]+)[ :=]+(?<value>.*)$/;
+            var match = regex.exec(line);
+            if (match) {
+                var key = match.groups.key;
+                var value = match.groups.value;
+                // use abbreviated value as text, full value as title
+                var text = value.length > 110 ? value.substring(0, 110) + '...' : value;
+                var $option = $('<option/>');
+                $option.attr('value', value);
+                $option.attr('title', value);
+                $option.text(key + ": " + text);
+                $option.appendTo('#initialprompt');
+            } else if (line) {
+                console.error('line ' + i + ' does not match regex: ' + line);
+            }
+        }
+    }
+
+    /** Adds a new row to the chat. The id row-1 is replaced by row, followed by the number of the row In the select 'type' the given type is preselected. */
+    function addRow(type, messageObj) {
+        const row = $('#row-1').clone();
+        const rowNumber = $('.row').length;
+        row.attr('id', 'row-' + rowNumber);
+        row.find('.type').val(type);
+
+        let messageText;
+        if (typeof messageObj === 'object' && (Object.keys(messageObj).length > 2 || !messageObj.content)) {
+            // Exclude the 'role' field when serializing
+            const {role, ...rest} = messageObj;
+            messageText = JSON.stringify(rest, null, 2);
+        } else if (messageObj && messageObj.content) {
+            messageText = messageObj.content;
+        } else {
+            messageText = messageObj;
+        }
+        row.find('.message').val(messageText);
+        row.appendTo('div.messages');
+        applyRowDisplay(row);
+        fixRowChaining();
+        saveChat();
+    }
+
+    function fixRowChaining() {
+        var rowNumber = 0;
+        var rowDown;
+        document.querySelectorAll('.messagefields').forEach((row, index) => {
+            rowNumber = index + 1;
+            row.id = 'row-' + rowNumber;
+            row.querySelector('.row-up').href = '#row-' + (rowNumber - 1);
+            rowDown = row.querySelector('.row-down');
+            rowDown.href = '#row-' + (rowNumber + 1);
+        });
+        document.querySelector('.lastrow-up').href = '#row-' + rowNumber;
+        rowDown.href = '#actionrow';
+    }
+
+    function addFields() {
+        addRow('assistant', '');
+        addRow('user', '');
+    }
+
+    function resetAndSetSystemMessage(message) {
+        // delete all row divs in div.messages with an id starting with row- except for row-1
+        $('div.messages div.row[id^="row-"]').not('#row-1').remove();
+        $('#row-1 .message').val(message);
+    }
+
+    function reset(message) {
+        resetAndSetSystemMessage(message ||
+            '');
+        addRow('user', '');
+        // A manual reset means "start over": the fresh (baseline) state must be what a
+        // browser restart restores, not the previous conversation.
+        if (chatStateReady) saveChat();
+        adjustTextAreas();
+    }
+
+    function resetButKeepSystem() {
+        reset($('#row-1 .message').val());
+    }
+
+    /** Submits a message array via $.ajax to the selected API.
+     * OpenAI uses the Responses API (https://platform.openai.com/docs/api-reference/responses/create);
+     * the other providers use the OpenAI-compatible /v1/chat/completions endpoint.
+     * @param messages array of in the format {"role": type, "content": message}
+     * @param resultcallback gets the data from the result
+     * @param errorcallback in case of errors. */
+    function submitToGPT(messages, resultcallback, errorcallback) {
+
+        function isRetryableError(jqXHR, status, errorThrown) {
+            return jqXHR.status === 429;
+        }
+
+        /** Returns {authHeader, authValue} for the given api selector, prompting for a missing key if needed. */
+        function authFor(apiSelector) {
+            if (apiSelector === 'other') {
+                return {
+                    authHeader: $('#otherAuthHeader').val() || 'Authorization',
+                    authValue: $('#otherAuthValue').val()
+                };
+            }
+            const storageKey = apiSelector + '_api_key';
+            let authValue = localStorage.getItem(storageKey);
+            if (!authValue) {
+                authValue = prompt(`Please enter your API key for ${apiSelector}, e.g. from https://platform.openai.com/ for OpenAI.`);
+                if (authValue) {
+                    localStorage.setItem(storageKey, authValue);
+                }
+            }
+            if (authValue && !authValue.startsWith('Bearer ')) {
+                authValue = 'Bearer ' + authValue;
+            }
+            return {authHeader: 'Authorization', authValue};
+        }
+
+        /** Builds the request body for the OpenAI Responses API. The system prompt is moved to the top-level
+         * 'instructions' field (Responses does not accept a "system" role in 'input'); all other messages are
+         * passed through as input items. Returns false if the request is invalid. */
+        function buildOpenAIResponseRequest(messages) {
+            const systemText = messages
+                .filter(m => m.role === 'system')
+                .map(m => m.content)
+                .join('\n');
+            const request = {
+                model: document.getElementById("modelSelector").value,
+                input: messages
+                    .filter(m => m.role !== 'system')
+                    .map(m => ({role: m.role, content: m.content}))
+            };
+            if (systemText) {
+                request.instructions = systemText;
+            }
+
+            var temperature = $('#temperature').val();
+            if (temperature) {
+                request.temperature = Number(temperature);
+            }
+            var max_tokens = $('#max_tokens').val();
+            if (max_tokens) {
+                // Responses API calls the output token limit max_output_tokens.
+                request.max_output_tokens = Number(max_tokens);
+            }
+            var thinking = $('#thinking').val();
+            if (thinking) {
+                request.reasoning = {effort: {off: 'none', low: 'low', med: 'medium', high: 'high', max: 'max'}[thinking]};
+            }
+            var jsonoutput = $('#jsonoutput').is(':checked');
+            if (jsonoutput) {
+                if (!JSON.stringify(request).includes("JSON")) {
+                    alert("You have selected JSON output, but the request does not contain the word JSON. Please add it to the request.");
+                    return false;
+                }
+                request.text = {format: {type: "json_object"}};
+            } else if ($('#response_format').val()) {
+                try {
+                    request.text = {format: JSON.parse($('#response_format').val())};
+                } catch (e) {
+                    alert('Invalid JSON in response_format field');
+                }
+            }
+            if ($('#tools').val()) {
+                try {
+                    request.tools = JSON.parse($('#tools').val());
+                } catch (e) {
+                    alert('Invalid JSON in tools field');
+                }
+            }
+            return request;
+        }
+
+        /** Builds the request body for the OpenAI-compatible /v1/chat/completions endpoint (non-OpenAI providers). */
+        function buildChatCompletionRequest(messages) {
+            var request = {
+                model: document.getElementById("modelSelector").value,
+                messages: messages
+            };
+            var temperature = $('#temperature').val();
+            if (temperature) {
+                request.temperature = Number(temperature);
+            }
+            var max_tokens = $('#max_tokens').val();
+            if (max_tokens) {
+                request.max_tokens = Number(max_tokens);
+            }
+            var n = $('#n').val();
+            if (n) {
+                request.n = Number(n);
+            }
+            var seed = $('#seed').val();
+            if (seed) {
+                request.seed = Number(seed);
+            }
+            var thinking = $('#thinking').val();
+            if (thinking) {
+                request.reasoning_effort = {off: 'none', low: 'low', med: 'medium', high: 'high', max: 'max'}[thinking];
+            }
+            var jsonoutput = $('#jsonoutput').is(':checked');
+            if (jsonoutput) {
+                if (!JSON.stringify(request).includes("JSON")) {
+                    alert("You have selected JSON output, but the request does not contain the word JSON. Please add it to the request.");
+                    return false;
+                }
+                request.response_format = {"type": "json_object"};
+            }
+            if ($('#tools').val()) {
+                try {
+                    request.tools = JSON.parse($('#tools').val());
+                } catch (e) {
+                    alert('Invalid JSON in tools field');
+                }
+            }
+            if ($('#response_format').val()) {
+                try {
+                    request.response_format = JSON.parse($('#response_format').val());
+                } catch (e) {
+                    alert('Invalid JSON in response_format field');
+                }
+            }
+            return request;
+        }
+
+        function makeCall(resultcb, errorcb) {
+            document.querySelector('#bottom').scrollIntoView(false);
+
+            const apiSelector = $('#apiSelector').val();
+            let apiUrl;
+            let request;
+            let headers = {
+                'Content-Type': 'application/json'
+            };
+
+            if (apiSelector === 'other') {
+                apiUrl = $('#otherApiUrl').val();
+                request = buildChatCompletionRequest(messages);
+                const otherAuth = authFor('other');
+                if (otherAuth.authValue) {
+                    headers[otherAuth.authHeader] = otherAuth.authValue;
+                }
+            } else {
+                const auth = authFor(apiSelector);
+                if (auth.authValue) {
+                    headers[auth.authHeader] = auth.authValue;
+                }
+                if (apiSelector === 'LMStudio') {
+                    apiUrl = 'http://localhost:1234/v1/chat/completions';
+                    request = buildChatCompletionRequest(messages);
+                } else if (apiSelector === 'anthropic') {
+                    apiUrl = 'https://api.anthropic.com/v1/chat/completions';
+                    headers['anthropic-dangerous-direct-browser-access'] = 'true';
+                    request = buildChatCompletionRequest(messages);
+                } else if (apiSelector === 'gemini') {
+                    apiUrl = 'https://gemini.googleapis.com/v1/chat/completions';
+                    request = buildChatCompletionRequest(messages);
+                } else {
+                    apiUrl = 'https://api.openai.com/v1/responses';
+                    request = buildOpenAIResponseRequest(messages);
+                }
+            }
+
+            if (request === false) {
+                return false;
+            }
+
+            return $.ajax({
+                url: apiUrl,
+                type: 'POST',
+                dataType: 'json',
+                contentType: 'application/json',
+                headers: headers,
+                data: JSON.stringify(request),
+                success: resultcb,
+                error: errorcb
+            });
+        }
+
+        retrialStrategy(makeCall, isRetryableError, resultcallback, errorcallback);
+    }
+
+    function processResult(data) {
+        waiting(false);
+        if (data.output && Array.isArray(data.output)) {
+            // OpenAI Responses API: the assistant text lives in "message" output items, in
+            // content parts of type "output_text". Reasoning/other items are ignored.
+            var texts = [];
+            for (const item of data.output) {
+                if (item.type === 'message' && Array.isArray(item.content)) {
+                    for (const part of item.content) {
+                        if (part.type === 'output_text' && part.text) {
+                            texts.push(part.text);
+                        }
+                    }
+                }
+            }
+            for (const message of texts) {
+                addRow('assistant', message);
+            }
+        } else if (data.choices) {
+            // Chat-completions shape (other providers).
+            for (const choice of data.choices) {
+                let message = choice.message.content;
+                addRow('assistant', message);
+            }
+        }
+        addRow('user', '');
+        adjustTextAreas();
+    }
+
+    function onError(xhr, status, error) {
+        waiting(false);
+        var errorText = xhr.responseJSON ? JSON.stringify(xhr.responseJSON) : status || error;
+        console.error('Error: ', errorText, xhr);
+        addRow('assistant', 'Error: ' + errorText);
+        adjustTextAreas();
+    }
+
+    /** Enables or disables the UI while a request is in flight: disables all action buttons and shows a spinner on the submit button. */
+    function waiting(wait) {
+        $('.buttons button:not(#hps-chatgpt-stop)').prop('disabled', wait);
+        var submitButton = $('.buttons .submitbutton');
+        if (wait) {
+            submitButton.data('label', submitButton.text());
+            submitButton.html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Waiting...');
+        } else if (submitButton.data('label')) {
+            submitButton.text(submitButton.data('label'));
+            submitButton.removeData('label');
+        }
+    }
+
+    /** Submits the chat to GPT and adds the result to the chat. */
+    function submit() {
+        var messages = [];
+        $('.row').each(function (index, row) {
+            var type = $(row).find('.type').val();
+            if (type == 'toolscalls') type = 'assistant';
+            var messageText = $(row).find('.message').val();
+            if (type && messageText) {
+                var message = {"role": type, "content": messageText};
+                messages.push(message);
+            }
+        });
+        removeEmptyMessages();
+        adjustTextAreas();
+        waiting(true);
+        submitToGPT(messages, processResult, onError);
+    }
+
+    /** for the text areas: set enter to submit the form, but shift enter to insert a new line. */
+    function submitOnEnter(e) {
+        if (e.keyCode === 13 && !e.shiftKey) {
+            submit();
+            return false;
+        }
+    }
+
+    /** Removes all trailing rows with role assistant. */
+    function retry() {
+        var rows = $('.messagefields');
+        for (var i = rows.length - 1; i > 0; i--) {
+            const type = $(rows[i]).find('.type').val();
+            const content = $(rows[i]).find('.message').val();
+            if (type === 'assistant' || !content) {
+                $(rows[i]).remove();
+            } else {
+                break;
+            }
+        }
+        submit();
+    }
+
+    /** Escapes text so it is safe to insert into HTML. */
+    function escapeHtml(text) {
+        return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    /**
+     * Turns inline markdown (bold, italic, strikethrough, inline code, links) into HTML.
+     * The input is escaped first so it can only ever produce safe HTML from the markdown syntax itself.
+     * Links are extracted into placeholders so that URL characters (like underscores) cannot be mangled
+     * by the later bold/italic processing.
+     */
+    function renderInline(text) {
+        text = escapeHtml(text);
+        const links = [];
+        // links [text](url) - extract first so URLs aren't mangled by later inline rules
+        text = text.replace(/\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
+            function (match, label, url) {
+                // only allow safe URL schemes
+                if (!/^(https?:|mailto:|#|\/)/.test(url)) {
+                    return match;
+                }
+                const placeholder = '\u0000LINK' + links.length + '\u0000';
+                links.push('<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>');
+                return placeholder;
+            });
+        // inline code `code` - protect from bold/italic markup inside
+        text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
+        // bold **text** and __text__
+        text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/__([^_]+)__/g, '<strong>$1</strong>');
+        // italic *text* and _text_ (not bold, no surrounding letters)
+        text = text.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+            .replace(/(^|[^_])_([^_\s][^_]*)_/g, '$1<em>$2</em>');
+        // strikethrough ~~text~~
+        text = text.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+        // restore the extracted links
+        text = text.replace(/\u0000LINK(\d+)\u0000/g, function (match, index) {
+            return links[parseInt(index, 10)];
+        });
+        return text;
+    }
+
+    /**
+     * Converts a markdown text into HTML for display. Content is escaped so only the markdown syntax can
+     * produce tags (which are fixed and safe). Supports headings, lists, blockquotes, fenced code blocks,
+     * inline code, bold/italic, links, horizontal rules and paragraphs.
+     */
+    function markdownToHtml(markdown) {
+        const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+        const html = [];
+        let i = 0;
+        let inCodeBlock = false;
+        let codeLang = '';
+        let codeLines = [];
+        const openLists = []; // stack of open list tags, e.g. ['<ul>', '<ol>']
+
+        function closeCodeBlock() {
+            if (inCodeBlock) {
+                html.push('<pre><code>' + escapeHtml(codeLines.join('\n')) + '</code></pre>');
+                codeLines = [];
+                inCodeBlock = false;
+            }
+        }
+
+        function closeLists() {
+            while (openLists.length > 0) {
+                html.push(openLists.pop().replace('<', '</'));
+            }
+        }
+
+        /** Closes all open lists and opens a new list of the given tag. */
+        function switchToLists(tag) {
+            if (openLists.length === 1 && openLists[0] === tag) {
+                return;
+            }
+            closeLists();
+            html.push(tag);
+            openLists.push(tag);
+        }
+
+        function flushParagraph(lines) {
+            if (lines.length > 0) {
+                html.push('<p>' + lines.map(renderInline).join('<br>') + '</p>');
+                lines.length = 0;
+            }
+        }
+
+        let paragraphLines = [];
+
+        while (i < lines.length) {
+            let line = lines[i];
+
+            if (inCodeBlock) {
+                if (/^```/.test(line)) {
+                    closeCodeBlock();
+                    codeLang = '';
+                } else {
+                    codeLines.push(line);
+                }
+                i++;
+                continue;
+            }
+
+            if (/^```/.test(line)) {
+                const m = line.match(/^```\s*(\S*)/);
+                codeLang = m ? m[1] : '';
+                closeLists();
+                flushParagraph(paragraphLines);
+                inCodeBlock = true;
+                i++;
+                continue;
+            }
+
+            // horizontal rule
+            if (/^(\s*)(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+                closeLists();
+                flushParagraph(paragraphLines);
+                html.push('<hr>');
+                i++;
+                continue;
+            }
+
+            const heading = line.match(/^(#{1,6})\s+(.*)$/);
+            if (heading) {
+                closeLists();
+                flushParagraph(paragraphLines);
+                const level = heading[1].length;
+                html.push('<h' + level + '>' + renderInline(heading[2]) + '</h' + level + '>');
+                i++;
+                continue;
+            }
+
+            // blockquote
+            if (/^>/.test(line)) {
+                closeLists();
+                flushParagraph(paragraphLines);
+                let quote = [];
+                while (i < lines.length && /^>/.test(lines[i])) {
+                    quote.push(lines[i].replace(/^>\s?/, ''));
+                    i++;
+                }
+                html.push('<blockquote>' + quote.map(renderInline).join('<br>') + '</blockquote>');
+                continue;
+            }
+
+            // bullet list
+            const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
+            if (bullet && !/^```/.test(line)) {
+                flushParagraph(paragraphLines);
+                switchToLists('<ul>');
+                html.push('<li>' + renderInline(bullet[1]) + '</li>');
+                i++;
+                continue;
+            }
+
+            // numbered list
+            const numbered = line.match(/^\s*(\d+)\.\s+(.*)$/);
+            if (numbered) {
+                flushParagraph(paragraphLines);
+                switchToLists('<ol>');
+                html.push('<li>' + renderInline(numbered[2]) + '</li>');
+                i++;
+                continue;
+            }
+
+            // close lists on blank line or non-list content
+            if (/^\s*$/.test(line)) {
+                closeLists();
+                flushParagraph(paragraphLines);
+                i++;
+                continue;
+            }
+
+            // plain paragraph line - also close open lists if we hit non-list content directly
+            if (openLists.length > 0 && !/^\s*[-*+]\s/.test(line) && !/^\s*\d+\.\s/.test(line)) {
+                closeLists();
+            }
+            paragraphLines.push(line);
+            i++;
+        }
+
+        closeCodeBlock();
+        closeLists();
+        flushParagraph(paragraphLines);
+        return html.join('\n');
+    }
+
+    function isMarkdownRenderEnabled() {
+        return $('#markdownrender').is(':checked');
+    }
+
+    /** True when a row is an assistant message that should auto-switch between the rendered markdown
+     * view (on blur) and the raw editable textarea (on focus), because rendering is enabled. */
+    function isAssistantAutoEdit(row) {
+        return $(row).find('.type').val() === 'assistant' && isMarkdownRenderEnabled();
+    }
+
+    /**
+     * Updates all message rows so assistant messages are displayed as rendered markdown when the
+     * "render markdown" checkbox is enabled. Non-assistant rows always keep their editable textarea.
+     */
+    function applyAllRows() {
+        $('.messagefields').each(function () {
+            applyRowDisplay($(this));
+        });
+    }
+
+    /**
+     * Shows a single row as rendered markdown (assistant rows with content, when enabled), otherwise as
+     * the raw editable textarea (all other rows, blank assistant rows, or while the field has focus).
+     * There is no edit button: focus (clicking the rendered markdown) reveals the textarea, blur turns
+     * a filled assistant row back into rendered markdown.
+     */
+    function applyRowDisplay(row) {
+        const isAssistant = $(row).find('.type').val() === 'assistant';
+        const renderEnabled = isMarkdownRenderEnabled();
+        const editing = $(row).data('markdownEditing') === true;
+        const hasContent = $(row).find('.message').val().trim() !== '';
+        const messageField = $(row).find('.message');
+        const renderDiv = $(row).find('.markdown-render');
+
+        if (isAssistant && renderEnabled && !editing && hasContent) {
+            renderDiv.html(markdownToHtml(messageField.val()));
+            renderDiv.show();
+            messageField.hide();
+        } else {
+            if (isAssistant && renderEnabled) $(row).data('markdownEditing', true);
+            else $(row).data('markdownEditing', false);
+            renderDiv.hide();
+            messageField.show();
+        }
+    }
+
+    /** Sets the textarea row attributes so that the text just fits in there, without additional newlines.
+     * For the last message, we leave rows at 10. */
+    function adjustTextAreas(applyHistoryLimit = true) {
+        if (applyHistoryLimit) adjustRowNumber();
+        fixRowChaining();
+        adjustFonts();
+        $('.message').each(function (index, element) {
+            element.rows = 1;
+            while (element.scrollHeight > element.clientHeight) {
+                element.rows++;
+            }
+            if (index === $('.message').length - 1 && element.rows < 10) {
+                element.rows = 10;
+            }
+        });
+        // set focus to last textarea (skip rendered markdown rows, whose textareas are hidden)
+        $('.message').filter(':visible').last().focus();
+        scrollIfNecessary();
+        saveChat();
+        applyAllRows();
+    }
+
+    function adjustFonts() {
+        // for all div.message : if the text contains a ``` (code block marker) then set font-family to monospace,
+        // else set font-family to default
+        $('.message').each(function (index, element) {
+            if (element.value.indexOf('```') >= 0) {
+                $(element).css('font-family', 'monospace');
+            } else {
+                $(element).css('font-family', '');
+            }
+        });
+    }
+
+    /** If the historysize input is set, we will keep the first of the messagefields rows, but will remove
+     * the second, third and so forth until the number of messagefields rows is at most historysize. */
+    function adjustRowNumber() {
+        var historysize = parseInt($('#historysize').val());
+        if (historysize > 2) {
+            var rows = $('.row.messagefields');
+            while (rows.length > historysize) {
+                rows.get(1).remove();
+                rows = $('.row.messagefields');
+            }
+        }
+    }
+
+    /** Removes the empty messages (that is, the whole row containing them) except the last one.  */
+    function removeEmptyMessages() {
+        const maxindex = $('.row.messagefields').length - 1;
+        $('.row.messagefields').each(function (index, element) {
+            if (index > 0 && index < maxindex) {
+                var message = $(element).find('.message').val();
+                if (!message || !message.trim()) {
+                    element.remove();
+                }
+            }
+        });
+        waiting(false);
+        adjustTextAreas();
+    }
+
+    /** If the top of last non-empty div.message is no longer visible, scroll so that it is at the top of the page. */
+    function scrollIfNecessary() {
+        // find the last non-empty message , that is, whose text is not blank
+        var lastMessage = $('.message').filter(function (index, element) {
+            return element.value.trim().length > 0;
+        }).last();
+        if (lastMessage.length > 0) {
+            var lastMessageTop = lastMessage.offset().top;
+            if (lastMessageTop < $(window).scrollTop()) {
+                $(window).scrollTop(lastMessageTop);
+            }
+        }
+    }
+
+    function expandOnFocus() {
+        this.rows = 10;
+        while (this.scrollHeight > this.clientHeight) {
+            this.rows++;
+        }
+        this.rows += 5;
+        if (this.rows < 10) {
+            this.rows = 10;
+        }
+        this.scrollTop = this.scrollHeight;
+    }
+
+    /** Shrink the text area to it's actual size so that it just captures the text it has. */
+    function shrinkOnBlur() {
+        var that = this;
+        setTimeout(function () {
+            // While dictating into this field, keep it expanded so the UI doesn't jump.
+            if (dictateActive && that === dictateTarget) {
+                return;
+            }
+            that.rows = 1;
+            while (that.scrollHeight > that.clientHeight) {
+                that.rows++;
+            }
+            const row = $(that).closest('.messagefields');
+            if (isAssistantAutoEdit(row)) {
+                $(row).data('markdownEditing', false);
+                applyRowDisplay(row);
+            }
+        }, 100);
+    }
+
+    function importJson() {
+        var json = $('#json').val();
+        if (json) {
+            var request;
+            try {
+                request = JSON.parse(json);
+            } catch (e) {
+                request = JSON.parse(json.split(/\r?\n/).map(line => line.trim()).join(''));
+            }
+            importRequest(request);
+        }
+    }
+
+    /** Applies a request object produced by exportJson to the conversation; true when it had messages. */
+    function importRequest(request) {
+        if (!request || !request.messages || !request.messages.length) return false;
+        if (request.metadata) {
+            console.log('Request metadata:', request.metadata);
+            delete request.metadata; // metadata is not part of the request
+        }
+        if (request.model) {
+            $('#modelSelector').val(request.model);
+        }
+        if (request["max_tokens"]) {
+            $('#max_tokens').val(request["max_tokens"]);
+        }
+        if (request.reasoning_effort) {
+            var reverseThinking = {none: 'off', low: 'low', medium: 'med', high: 'high', max: 'max'};
+            $('#thinking').val(reverseThinking[request.reasoning_effort] || request.reasoning_effort);
+        }
+        if (request.tools) {
+            $('#tools').val(JSON.stringify(request.tools, null, 2));
+        }
+        // populate response_format textarea
+        if (request.response_format) {
+            $('#response_format').val(JSON.stringify(request.response_format, null, 2));
+        }
+        reset(" ");
+        var first = true;
+        for (const message of request.messages) {
+            if (message.metadata) {
+                console.log('Message metadata (role ' + message.role + '):', message.metadata);
+                delete message.metadata; // metadata is not part of the request
+            }
+            if (first && message.role === 'system') {
+                $('#row-1').find('.message').val(message.content);
+                first = false;
+                continue;
+            }
+            first = false;
+            if (message.role === 'assistant' && message.tool_calls) {
+                addRow('toolscalls', message);
+            } else {
+                addRow(message.role, message);
+            }
+        }
+        adjustTextAreas();
+        removeEmptyMessages();
+        return true;
+    }
+
+    /** Builds the OpenAI request object from the current conversation (used by export and the URL hash). */
+    function buildExportRequest() {
+        var messages = [];
+        $('.row').each(function (index, row) {
+            var type = $(row).find('.type').val();
+            var messageText = $(row).find('.message').val();
+            if (type && messageText && messageText.trim()) {
+                var message;
+                try {
+                    message = JSON.parse(messageText);
+                    if (typeof message === 'object') {
+                        message.role = type === 'toolscalls' ? 'assistant' : type;
+                    } else {
+                        message = {"role": type === 'toolscalls' ? 'assistant' : type, "content": messageText};
+                    }
+                } catch (e) {
+                    message = {"role": type === 'toolscalls' ? 'assistant' : type, "content": messageText};
+                }
+                messages.push(message);
+            }
+        });
+
+        var request = {
+            model: $('#modelSelector').val(),
+            messages: messages
+        };
+
+        if ($('#max_tokens').val()) {
+            request.max_tokens = Number($('#max_tokens').val());
+        }
+        var thinking = $('#thinking').val();
+        if (thinking) {
+            request.reasoning_effort = {off: 'none', low: 'low', med: 'medium', high: 'high', max: 'max'}[thinking];
+        }
+        if ($('#tools').val()) {
+            try {
+                request.tools = JSON.parse($('#tools').val());
+            } catch (e) {
+                alert('Invalid JSON in tools field');
+            }
+        }
+        // include response_format from textarea
+        if ($('#response_format').val()) {
+            try {
+                request.response_format = JSON.parse($('#response_format').val());
+            } catch (e) {
+                alert('Invalid JSON in response_format field');
+            }
+        }
+        return request;
+    }
+
+    function exportJson() {
+        $('#json').val(JSON.stringify(buildExportRequest(), null, 2));
+        saveChat();
+    }
+
+
+    /** Elaborate strategy to speed up things, since the API is wildly unpredictable in it's timing and sometimes we need
+     * to retry because of the rate limit. We guarantee that either successCallback or errorCallback is called exactly once
+     * in time, never both. So we will do several things here.
+     * 1. we will make parallel calls after a while, up to 3, starting after 10 seconds and using iterative doubling of the time.
+     * The first call that succeeds will abort all other calls.
+     * 2. if one of the calls fails with an isRetryable error, we will also retry after that time, with iterative doubling.
+     * @param function makeCall the function to call, which should return a promise with an .abort() function. It has the arguments successCallback and errorCallback.
+     * It has to guarantee it will call either of them once in time, but not both.
+     * @param function isRetryableError a function that takes the same arguments as the error callback and returns true if the error is retryable
+     * @param function successCallback the success callback that is called once if one of the calls succeeds
+     * @param function errorCallback the error callback that is called once if all calls fail
+     */
+    function retrialStrategy(makeCall, isRetryable, successCallback, errorCallback) {
+        const maxTries = 3; // well, now it costs money, so I'm effectively disabling premature retries.
+        const maxInflightCalls = 1;
+        var timeNextStep = 300000; // for iterative doubling
+        var inflightCalls = []; // the results of makeCall which we could .abort() later
+        var runningTimeout = null; // the timeout that will trigger the next step
+        var done = false; // whether we have called either success or error callback
+        var tries = 0;
+
+        triggerCall();
+        setTimeout(startNextStep, timeNextStep);
+
+        function triggerCall() {
+            if (tries >= maxTries) {
+                console.log("Huh? " + tries + " retries.");
+                return;
+            }
+            tries += 1;
+            console.log("Triggering call no. " + tries);
+            let call = makeCall((...args) => onSuccess(call, ...args), (...args) => onError(call, ...args));
+            inflightCalls.push(call);
+        }
+
+        function onSuccess(call, ...args) {
+            inflightCalls = inflightCalls.filter(c => c !== call);
+            if (!done) {
+                done = true;
+                cleanup();
+                successCallback(...args);
+            }
+        }
+
+        function onError(call, ...args) {
+            inflightCalls = inflightCalls.filter(c => c !== call);
+            if (!isRetryable(...args)) {
+                console.log("Not retryable, aborting: " + JSON.stringify(args));
+                if (!done) {
+                    done = true;
+                    cleanup();
+                    errorCallback(...args);
+                }
+            } else if (!done && inflightCalls.length === 0 && tries >= maxTries) {
+                done = true;
+                cleanup();
+                errorCallback(...args);
+            }
+        }
+
+        function startNextStep() {
+            if (!done && inflightCalls.length < maxInflightCalls) {
+                if (tries >= maxTries) {
+                    console.log("Giving up after " + tries + " retries.");
+                    return;
+                }
+                triggerCall();
+                timeNextStep *= 2;
+                runningTimeout = setTimeout(startNextStep, timeNextStep);
+            }
+        }
+
+        function cleanup() {
+            if (runningTimeout) {
+                clearTimeout(runningTimeout);
+            }
+            runningTimeout = null;
+            for (const call of inflightCalls) {
+                call.abort();
+            }
+            inflightCalls = [];
+        }
+    }
+
+    /* ---- Speech-to-text dictation into the last-focused input field ---- */
+    let dictateTarget = null;      // the textarea/input that had focus before dictating
+    let dictateInsertPos = null;   // position where the next final text chunk is inserted
+    let dictateRecognition = null;
+    let dictateActive = false;     // true while dictation runs; suppresses collapsing of the target field
+
+    // Remember the last focused editable field so Dictate knows where to insert.
+    // The Dictate button and its language DDL must not become the dictation target.
+    $(document).on('focusin', '.message, input[type="number"], input[type="text"], select', function () {
+        if ($(this).closest('#hps-chatgpt-dictate, #hps-chatgpt-stop').length) return;
+        dictateTarget = this;
+    });
+
+    function startDictation() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            alert('Speech recognition is not supported by this browser.');
+            return;
+        }
+        // Read the caret of the target field (restoring focus there first, so the button click does not alter it).
+        if (dictateTarget && dictateTarget.isConnected && dictateTarget.setSelectionRange) {
+            dictateTarget.focus();
+            dictateInsertPos = dictateTarget.selectionStart;
+        } else {
+            dictateInsertPos = dictateTarget && dictateTarget.value ? dictateTarget.value.length : 0;
+            dictateTarget = null;
+        }
+        dictateActive = true;
+        const recognition = new SpeechRecognition();
+        dictateRecognition = recognition;
+        recognition.interimResults = true;
+        recognition.continuous = true;
+        recognition.lang = document.getElementById('hps-chatgpt-dictate-lang').value;
+        recognition.onresult = function (event) {
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                if (event.results[i].isFinal) {
+                    insertDictatedText(event.results[i][0].transcript);
+                }
+            }
+        };
+        recognition.onerror = function () {
+            stopDictation();
+        };
+        recognition.onend = function () {
+            stopDictation();
+        };
+        recognition.start();
+        setDictateButton(true);
+    }
+
+    /** Inserts a final text chunk into the target at the tracked cursor position. */
+    function insertDictatedText(text) {
+        let target = dictateTarget;
+        if (!target || !target.isConnected) return; // field removed meanwhile
+        if (dictateInsertPos === null) {
+            dictateInsertPos = target.value ? target.value.length : 0;
+        }
+        target.value = target.value.slice(0, dictateInsertPos) + text + target.value.slice(dictateInsertPos);
+        dictateInsertPos += text.length;
+        try {
+            target.setSelectionRange(dictateInsertPos, dictateInsertPos);
+        } catch (e) { /* non-text fields */ }
+        target.focus();
+    }
+
+    function setDictateButton(dictating) {
+        // The Stop button replaces the Dictate button (which becomes invisible) while dictating.
+        document.getElementById('hps-chatgpt-dictate').style.display = dictating ? 'none' : '';
+        document.getElementById('hps-chatgpt-stop').style.display = dictating ? '' : 'none';
+    }
+
+    function stopDictation() {
+        if (dictateRecognition) {
+            dictateRecognition.stop();
+            dictateRecognition = null;
+        }
+        dictateActive = false;
+        setDictateButton(false);
+        dictateInsertPos = null;
+    }
+
+</script>
+
+<script>
+    // Clicking the rendered markdown of an assistant row switches it to the editable textarea and focuses it.
+    $(document).on('click', '.messagefields .markdown-render', function () {
+        const row = $(this).closest('.messagefields');
+        if ($(row).find('.markdown-render').is(':visible')) {
+            $(row).data('markdownEditing', true);
+            applyRowDisplay($(row));
+            $(row).find('.message').focus();
+        }
+    });
+</script>
+</body>
+</html>
