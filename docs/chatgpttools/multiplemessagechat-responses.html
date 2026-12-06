@@ -167,6 +167,9 @@
                 <input type="checkbox" id="markdownrender" checked
                        title="Display assistant messages rendered as markdown, since ChatGPT usually delivers markdown. Uncheck to see the raw text; use the Edit button per message to edit raw markdown.">&nbsp;
                 render markdown</input>
+                <input type="checkbox" id="streaming"
+                       title="Stream the response from the Responses API (OpenAI only) as it is generated (SSE). Does not apply to the other providers.">&nbsp;
+                stream response</input>
                 <br/>
                 <select id="apiSelector" style="margin-top: 10px;" title="The API to use for the chat completion.">
                     <option value="openai" selected>OpenAI</option>
@@ -377,6 +380,7 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
         $('#modelSelector').on('change', saveSettings);
         $('#historysize, #temperature, #max_tokens, #n, #seed, #thinking').on('input', saveSettings);
         $('#jsonoutput').on('change', saveSettings);
+        $('#streaming').on('change', saveSettings);
         $('#markdownrender').on('change', function () {
             saveSettings();
             applyAllRows();
@@ -436,6 +440,8 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
         $('#jsonoutput').prop('checked', Boolean(settings.jsonoutput));
         // Default to rendering markdown when the setting is absent (checked).
         $('#markdownrender').prop('checked', settings.markdownrender !== false);
+        // Default to no streaming when the setting is absent.
+        $('#streaming').prop('checked', settings.streaming === true);
     }
 
     function loadSettings() {
@@ -460,7 +466,8 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             seed: $('#seed').val(),
             thinking: $('#thinking').val(),
             jsonoutput: $('#jsonoutput').is(':checked'),
-            markdownrender: $('#markdownrender').is(':checked')
+            markdownrender: $('#markdownrender').is(':checked'),
+            streaming: $('#streaming').is(':checked')
         };
     }
 
@@ -480,14 +487,19 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
         try {
             const rows = [];
             $('.messagefields').each(function (index, row) {
-                rows.push({role: $(row).find('.type').val(), text: $(row).find('.message').val()});
+                const item = {role: $(row).find('.type').val(), text: $(row).find('.message').val()};
+                const reasoning = $(row).data('reasoning');
+                if (reasoning && reasoning.length) {
+                    item.reasoning = reasoning;
+                }
+                rows.push(item);
             });
             const fields = {};
             for (const field of ['json', 'tools', 'response_format', 'initialprompt']) {
                 fields[field] = $('#' + field).val();
             }
             const field = document.querySelector(CHAT_STATE_SELECTOR);
-            field.value = JSON.stringify({version: 1, settings: readSettings(), fields, rows});
+            field.value = JSON.stringify({version: 2, settings: readSettings(), fields, rows});
             // Notify browser form-state tracking after programmatic changes, too.
             field.dispatchEvent(new Event('input', {bubbles: true}));
             // Mirror the conversation into the URL hash as the exported JSON request.
@@ -503,7 +515,7 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             if (!saved) return false;
             const state = JSON.parse(saved);
             const roles = ['system', 'user', 'assistant', 'toolscalls', 'tool'];
-            if (state.version !== 1 || !state.settings || typeof state.settings !== 'object' ||
+            if (![1, 2].includes(state.version) || !state.settings || typeof state.settings !== 'object' ||
                 !Array.isArray(state.rows) || !state.rows.length ||
                 !state.rows.every(row => row && roles.includes(row.role) && typeof row.text === 'string')) {
                 return false;
@@ -518,7 +530,15 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             const [first, ...remaining] = state.rows;
             $('#row-1 .type').val(first.role);
             $('#row-1 .message').val(first.text);
-            for (const row of remaining) addRow(row.role, row.text);
+            if (first.reasoning && first.reasoning.length) {
+                $('#row-1').data('reasoning', first.reasoning);
+            }
+            for (const row of remaining) {
+                const added = addRow(row.role, row.text);
+                if (row.reasoning && row.reasoning.length) {
+                    $(added).data('reasoning', row.reasoning);
+                }
+            }
             fixRowChaining();
             // Reconstruct the exact row list without enforcing the history limit or adding rows.
             adjustTextAreas(false);
@@ -692,6 +712,7 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
         applyRowDisplay(row);
         fixRowChaining();
         saveChat();
+        return row;
     }
 
     function fixRowChaining() {
@@ -775,14 +796,31 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                 .filter(m => m.role === 'system')
                 .map(m => m.content)
                 .join('\n');
+            // Build the input items, re-inserting each assistant's encrypted reasoning items
+            // (stored on the row) immediately before that assistant message, as the Responses
+            // API requires for continuing a conversation that used reasoning.
+            const input = [];
+            var hasReasoning = false;
+            for (const m of messages) {
+                if (m.role === 'system') continue;
+                if (m.__reasoning && m.__reasoning.length) {
+                    hasReasoning = true;
+                    for (const item of m.__reasoning) {
+                        input.push({type: 'reasoning', encrypted_content: item.encrypted_content});
+                    }
+                }
+                input.push({role: m.role, content: m.content});
+            }
             const request = {
                 model: document.getElementById("modelSelector").value,
-                input: messages
-                    .filter(m => m.role !== 'system')
-                    .map(m => ({role: m.role, content: m.content}))
+                input: input
             };
             if (systemText) {
                 request.instructions = systemText;
+            }
+            if (hasReasoning) {
+                // Reasoning must be replayed across all prior turns to be echoed back.
+                request.reasoning = Object.assign({}, request.reasoning, {context: 'all_turns'});
             }
 
             var temperature = $('#temperature').val();
@@ -796,7 +834,8 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             }
             var thinking = $('#thinking').val();
             if (thinking) {
-                request.reasoning = {effort: {off: 'none', low: 'low', med: 'medium', high: 'high', max: 'max'}[thinking]};
+                request.reasoning = Object.assign({}, request.reasoning,
+                    {effort: {off: 'none', low: 'low', med: 'medium', high: 'high', max: 'max'}[thinking]});
             }
             var jsonoutput = $('#jsonoutput').is(':checked');
             if (jsonoutput) {
@@ -915,6 +954,13 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                 return false;
             }
 
+            // The Responses API supports streaming (SSE) for OpenAI only. When enabled, we
+            // read the event stream and assemble a final response object for the caller.
+            if ($('#streaming').is(':checked') && apiUrl === 'https://api.openai.com/v1/responses') {
+                request.stream = true;
+                return streamOpenAIResponse(apiUrl, headers, request, resultcb, errorcb);
+            }
+
             return $.ajax({
                 url: apiUrl,
                 type: 'POST',
@@ -927,15 +973,169 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             });
         }
 
+        /** Streams a Responses API request via fetch/SSE, accumulates the assistant text and
+         * reasoning items into a normal response object, then hands it to resultcb. Returns a
+         * handle with an abort() method so the retrial/stop logic can cancel an in-flight stream. */
+        function streamOpenAIResponse(apiUrl, headers, request, resultcb, errorcb) {
+            const controller = new AbortController();
+            const texts = [];
+            let finalObj = null;
+            // The row that shows the text as it streams in; cleared when the stream ends.
+            let liveRow = null;
+            let liveText = '';
+
+            /** Ensures a live assistant row exists, appending it the first time text arrives. */
+            function liveRowFor() {
+                if (!liveRow) {
+                    liveRow = addRow('assistant', '');
+                    // Remember to free focus on this row while it streams, so applyRowDisplay
+                    // keeps the rendered view (or textarea) refreshed instead of being pinned open.
+                    liveRow.attr('data-streaming', 'true');
+                    liveStreamingRow = liveRow;
+                }
+                return liveRow;
+            }
+
+            /** Appends streamed text to the live row and refreshes its display. */
+            function appendLiveText(text) {
+                if (!text) return;
+                const row = liveRowFor();
+                liveText += text;
+                row.find('.message').val(liveText);
+                // Refresh the (possibly markdown-rendered) display without stealing focus.
+                applyRowDisplay(row);
+                document.querySelector('#bottom').scrollIntoView(false);
+                scrollIfNecessary();
+            }
+
+            /** Parses one SSE event block ([event]\\n[data]\\n) and accumulates its payload. */
+            function handleSseEvent(chunk) {
+                const lines = chunk.split('\n');
+                let data = '';
+                for (const line of lines) {
+                    if (line.startsWith('data:')) data += line.slice(5).trim();
+                }
+                if (!data) return;
+                let payload;
+                try {
+                    payload = JSON.parse(data);
+                } catch (e) {
+                    return; // ignore partial/malformed data lines
+                }
+                if (payload.type === 'response.output_text.delta' && payload.delta) {
+                    texts.push(payload.delta);
+                    appendLiveText(payload.delta);
+                } else if (payload.type === 'response.completed' && payload.response) {
+                    finalObj = payload.response;
+                } else if (payload.type === 'response.failed') {
+                    accError(payload.response || {});
+                } else if (payload.type === 'error') {
+                    accError(payload.error || {});
+                }
+            }
+
+            function accError(errObj) {
+                if (liveRow) {
+                    // A partial live row stays; clear the marker so it won't be treated as streaming.
+                    liveRow.removeAttr('data-streaming');
+                    liveStreamingRow = null;
+                }
+                const e = new Error(errObj.message || 'Streaming request failed');
+                e.status = errObj.code || 500;
+                e.statusText = errObj.message || '';
+                e.responseJSON = errObj;
+                errorcb(e, e.status, e.message);
+            }
+
+            /** Builds a complete response object and hands it to resultcb. */
+            function finalizeStream() {
+                // The assistant text was already streamed into the live row, so clear the marker so
+                // processResult does not add a duplicate row.
+                const live = liveStreamingRow;
+                liveStreamingRow = null;
+                let finalResponse = finalObj;
+                if (!(finalResponse && finalResponse.output && Array.isArray(finalResponse.output))) {
+                    // Fallback: assemble from the deltas we accumulated (no encrypted reasoning
+                    // available without the completed event, so only the plain text is included).
+                    const output = [];
+                    if (texts.length) {
+                        output.push({
+                            type: 'message',
+                            role: 'assistant',
+                            content: [{type: 'output_text', text: texts.join('')}]
+                        });
+                    }
+                    finalResponse = {output: output};
+                }
+                if (live) {
+                    // Attach the reasoning items to the already-present live row and settle its display.
+                    const reasoningItemsOut = (finalResponse.output || []).filter(item =>
+                        item.type === 'reasoning' && item.encrypted_content);
+                    if (reasoningItemsOut.length) {
+                        $(live).data('reasoning', reasoningItemsOut);
+                    }
+                    $(live).removeAttr('data-streaming');
+                }
+                resultcb(finalResponse);
+            }
+
+            fetch(apiUrl, {
+                method: 'POST',
+                headers: headers,
+                body: JSON.stringify(request),
+                signal: controller.signal
+            }).then(async (response) => {
+                if (!response.ok || !response.body) {
+                    // Non-streaming error (e.g. auth/validation): report as a normal error.
+                    liveStreamingRow = null;
+                    let text = '';
+                    try { text = await response.text(); } catch (e) {}
+                    const e = new Error('HTTP ' + response.status + ': ' + text.slice(0, 500));
+                    e.status = response.status;
+                    e.responseJSON = {error: text.slice(0, 500)};
+                    errorcb(e, e.status, e.message);
+                    return;
+                }
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                while (true) {
+                    const {done, value} = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, {stream: true});
+                    // Events are separated by a blank line ([event]\n[data]\n\n).
+                    let boundary;
+                    while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+                        const chunk = buffer.slice(0, boundary);
+                        buffer = buffer.slice(boundary + 2);
+                        handleSseEvent(chunk);
+                    }
+                }
+                handleSseEvent(buffer); // flush any trailing data
+                finalizeStream();
+            }).catch((err) => {
+                if (err.name === 'AbortError') return; // user pressed stop; leave the UI alone
+                liveStreamingRow = null;
+                try { errorcb(err, err.status, err.message); } catch (e) {}
+            });
+            return {abort: () => controller.abort()};
+        }
+
         retrialStrategy(makeCall, isRetryableError, resultcallback, errorcallback);
     }
+
+    // Set to the live assistant row while a streaming response is in flight, so processResult
+    // knows the text is already on screen and must not be added again. Cleared on completion/error.
+    let liveStreamingRow = null;
 
     function processResult(data) {
         waiting(false);
         if (data.output && Array.isArray(data.output)) {
             // OpenAI Responses API: the assistant text lives in "message" output items, in
-            // content parts of type "output_text". Reasoning/other items are ignored.
+            // content parts of type "output_text". Reasoning output items carry encrypted
+            // content that can be echoed back on a later turn (see buildOpenAIResponseRequest).
             var texts = [];
+            var reasoningItems = [];
             for (const item of data.output) {
                 if (item.type === 'message' && Array.isArray(item.content)) {
                     for (const part of item.content) {
@@ -943,10 +1143,25 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                             texts.push(part.text);
                         }
                     }
+                } else if (item.type === 'reasoning' && item.encrypted_content) {
+                    reasoningItems.push(item);
                 }
             }
-            for (const message of texts) {
-                addRow('assistant', message);
+            if (liveStreamingRow) {
+                // The assistant text was already streamed into the live row; only attach any
+                // reasoning items that were not set in finalizeStream and skip re-adding it.
+                if (reasoningItems.length && !$(liveStreamingRow).data('reasoning')) {
+                    $(liveStreamingRow).data('reasoning', reasoningItems);
+                }
+                liveStreamingRow = null;
+                applyRowDisplay($('.messagefields').last());
+            } else {
+                for (const message of texts) {
+                    const row = addRow('assistant', message);
+                    if (reasoningItems.length) {
+                        $(row).data('reasoning', reasoningItems);
+                    }
+                }
             }
         } else if (data.choices) {
             // Chat-completions shape (other providers).
@@ -989,6 +1204,13 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             var messageText = $(row).find('.message').val();
             if (type && messageText) {
                 var message = {"role": type, "content": messageText};
+                // Carry any encrypted reasoning items stored on this row through to the request
+                // builder, where they are reinserted before this assistant message. They are not
+                // part of the visible message and are never serialized into plain content.
+                var reasoning = $(row).data('reasoning');
+                if (reasoning && reasoning.length) {
+                    message.__reasoning = reasoning;
+                }
                 messages.push(message);
             }
         });
