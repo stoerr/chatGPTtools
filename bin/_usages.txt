@@ -50,7 +50,7 @@ Conversation Options: (only 1 turn per call chatgpt except with -cr/ca; the conv
   -ca             [C]onversation - multi turn conversation with dictated [a]udio - abort the program to end this.
 
 Request Settings etc.:
-  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-5.4-nano)
+  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-6-luna)
   -mh             Use the [m]odel with - at the time of updating this script - [h]ighest general intelligence ("gpt-5.5" overridden with environment variable OPENAI_API_HIGHMODEL)
   -md             Use the [m]odel with - at the time of updating this script - best [d]eliberation ("o4-mini" overridden with environment variable OPENAI_API_THINKINGMODEL , -o reasoning_effort=high)
   -t number       Set max [t]okens for response (default: no limit)
@@ -265,7 +265,7 @@ Conversation Options: (only 1 turn per call chatgpt except with -cr/ca; the conv
   -ca             [C]onversation - multi turn conversation with dictated [a]udio - abort the program to end this.
 
 Request Settings etc.:
-  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-5.4-nano)
+  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-6-luna)
   -mh             Use the [m]odel with - at the time of updating this script - [h]ighest general intelligence ("gpt-5.5" overridden with environment variable OPENAI_API_HIGHMODEL)
   -md             Use the [m]odel with - at the time of updating this script - best [d]eliberation ("o4-mini" overridden with environment variable OPENAI_API_THINKINGMODEL , -o reasoning_effort=high)
   -t number       Set max [t]okens for response (default: no limit)
@@ -381,7 +381,7 @@ Conversation Options: (only 1 turn per call chatgptresponses except with -cr/ca;
   -ca             [C]onversation - multi turn conversation with dictated [a]udio - abort the program to end this.
 
 Request Settings etc.:
-  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-5.4-nano)
+  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-6-luna)
   -mh             Use the [m]odel with - at the time of updating this script - [h]ighest general intelligence ("gpt-5.5" overridden with environment variable OPENAI_API_HIGHMODEL)
   -md             Use the [m]odel with - at the time of updating this script - best [d]eliberation ("o4-mini" overridden with environment variable OPENAI_API_THINKINGMODEL , -o reasoning.effort=high)
   -rs summarytype Set the [r]easoning [s]ummary type, e.g. "concise" (maps to reasoning.summary)
@@ -675,7 +675,7 @@ Conversation Options: (only 1 turn per call chatgpt except with -cr/ca; the conv
   -ca             [C]onversation - multi turn conversation with dictated [a]udio - abort the program to end this.
 
 Request Settings etc.:
-  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-5.4-nano)
+  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-6-luna)
   -mh             Use the [m]odel with - at the time of updating this script - [h]ighest general intelligence ("gpt-5.5" overridden with environment variable OPENAI_API_HIGHMODEL)
   -md             Use the [m]odel with - at the time of updating this script - best [d]eliberation ("o4-mini" overridden with environment variable OPENAI_API_THINKINGMODEL , -o reasoning_effort=high)
   -t number       Set max [t]okens for response (default: no limit)
@@ -782,7 +782,7 @@ Conversation Options: (only 1 turn per call chatgpt except with -cr/ca; the conv
   -ca             [C]onversation - multi turn conversation with dictated [a]udio - abort the program to end this.
 
 Request Settings etc.:
-  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-5.4-nano)
+  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-6-luna)
   -mh             Use the [m]odel with - at the time of updating this script - [h]ighest general intelligence ("gpt-5.5" overridden with environment variable OPENAI_API_HIGHMODEL)
   -md             Use the [m]odel with - at the time of updating this script - best [d]eliberation ("o4-mini" overridden with environment variable OPENAI_API_THINKINGMODEL , -o reasoning_effort=high)
   -t number       Set max [t]okens for response (default: no limit)
