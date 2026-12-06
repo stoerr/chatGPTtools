@@ -983,6 +983,8 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             // The row that shows the text as it streams in; cleared when the stream ends.
             let liveRow = null;
             let liveText = '';
+            // Debounce handle for the periodic markdown re-render of the streaming row.
+            let renderTimer = null;
 
             /** Ensures a live assistant row exists, appending it the first time text arrives. */
             function liveRowFor() {
@@ -992,20 +994,58 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                     // keeps the rendered view (or textarea) refreshed instead of being pinned open.
                     liveRow.attr('data-streaming', 'true');
                     liveStreamingRow = liveRow;
+                    // addRow marked this as editing because it was created empty; reset that so
+                    // the answer renders as markdown (again and again) as each delta arrives.
+                    liveRow.data('markdownEditing', false);
                 }
                 return liveRow;
             }
 
-            /** Appends streamed text to the live row and refreshes its display. */
+            /** Appends streamed text to the live row and refreshes its display (throttled). */
             function appendLiveText(text) {
                 if (!text) return;
                 const row = liveRowFor();
                 liveText += text;
+                // Keep the underlying textarea in sync cheaply on every delta; do not touch the DOM
+                // rendering yet. If the render is enabled we re-render the markdown on a throttled
+                // tick so we coalesce many fast deltas into one layout pass (double buffering).
                 row.find('.message').val(liveText);
-                // Refresh the (possibly markdown-rendered) display without stealing focus.
-                applyRowDisplay(row);
-                document.querySelector('#bottom').scrollIntoView(false);
-                scrollIfNecessary();
+                if (isMarkdownRenderEnabled()) {
+                    if (!renderTimer) {
+                        renderTimer = setTimeout(() => {
+                            renderTimer = null;
+                            if (liveRow) {
+                                applyRowDisplay(liveRow);
+                                // Only auto-scroll when the user is already near the bottom, so
+                                // streaming output never yanks the viewport away from where the
+                                // user is reading or scrolling.
+                                autoScrollIfAtBottom();
+                            }
+                        }, 500);
+                    }
+                } else {
+                    // No markdown rendering: refresh the textarea display on each delta.
+                    applyRowDisplay(row);
+                    autoScrollIfAtBottom();
+                }
+                // Always keep the hidden textarea's scroll position relative to the new content
+                // so the rendered (or textarea) view stays pinned to the latest text.
+                const ta = row.find('.message')[0];
+                if (ta && ta.isConnected) {
+                    // Ignored for rendered rows (textarea hidden) but harmless.
+                    ta.scrollTop = ta.scrollHeight;
+                }
+            }
+
+            /** Scrolls the page to show the newest content only if the user is already near the
+             * bottom; preserves the user's scroll position if they have scrolled up. */
+            function autoScrollIfAtBottom() {
+                const nearBottom = $(window).scrollTop() + $(window).height() >=
+                    $(document).height() - 250;
+                if (nearBottom) {
+                    document.querySelector('#bottom').scrollIntoView(false);
+                    scrollIfNecessary();
+                }
             }
 
             /** Parses one SSE event block ([event]\\n[data]\\n) and accumulates its payload. */
@@ -1035,6 +1075,7 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             }
 
             function accError(errObj) {
+                if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
                 if (liveRow) {
                     // A partial live row stays; clear the marker so it won't be treated as streaming.
                     liveRow.removeAttr('data-streaming');
@@ -1049,10 +1090,14 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
 
             /** Builds a complete response object and hands it to resultcb. */
             function finalizeStream() {
-                // The assistant text was already streamed into the live row, so clear the marker so
-                // processResult does not add a duplicate row.
-                const live = liveStreamingRow;
-                liveStreamingRow = null;
+                // Cancel any pending throttled re-render and apply the final text now, so the
+                // completed markdown isn't stuck behind a debounce that may never fire again.
+                if (renderTimer) {
+                    clearTimeout(renderTimer);
+                    renderTimer = null;
+                }
+                // Keep liveStreamingRow set: processResult uses it to settle the already-present
+                // live row and skip adding a duplicate assistant row for the same answer.
                 let finalResponse = finalObj;
                 if (!(finalResponse && finalResponse.output && Array.isArray(finalResponse.output))) {
                     // Fallback: assemble from the deltas we accumulated (no encrypted reasoning
@@ -1067,14 +1112,15 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                     }
                     finalResponse = {output: output};
                 }
-                if (live) {
-                    // Attach the reasoning items to the already-present live row and settle its display.
+                // Settle the already-present live row (attach reasoning, clear the streaming
+                // marker); processResult will finish the display and clear liveStreamingRow.
+                if (liveStreamingRow) {
                     const reasoningItemsOut = (finalResponse.output || []).filter(item =>
                         item.type === 'reasoning' && item.encrypted_content);
                     if (reasoningItemsOut.length) {
-                        $(live).data('reasoning', reasoningItemsOut);
+                        $(liveStreamingRow).data('reasoning', reasoningItemsOut);
                     }
-                    $(live).removeAttr('data-streaming');
+                    $(liveStreamingRow).removeAttr('data-streaming');
                 }
                 resultcb(finalResponse);
             }
