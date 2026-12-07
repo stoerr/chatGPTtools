@@ -1,3 +1,3 @@
-// AIGenVersion(3a70c486, scriptdescr.prompt-2cae325e, usage.qa.txt-7c1b8e4f)
+// AIGenVersion(021e71d9, scriptdescr.prompt-2cae325e, usage.qa.txt-0a6d5c5a)
 
-Asks for a quick answer using audio input to dictate the prompt.
+The qa script uses audio input to dictate a prompt and retrieves a quick answer based on that input.

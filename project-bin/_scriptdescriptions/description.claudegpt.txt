@@ -1,0 +1,3 @@
+// AIGenVersion(054cf95b, scriptdescr.prompt-2cae325e, usage.claudegpt.txt-3b25f01c)
+
+claudegpt - Submits a prompt to a conversation model and prints the response to stdout.

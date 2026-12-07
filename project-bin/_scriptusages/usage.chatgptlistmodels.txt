@@ -1,1 +1,0 @@
-chatgptlistmodels lists all models available for chatgpt

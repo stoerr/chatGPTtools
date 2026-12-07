@@ -3,7 +3,7 @@ A script to modify a file using the ChatGPT API and display the differences.
 
 Options:
   -f <additionalfile>  Add an additional file to be passed to ChatGPT with -f option (can be used multiple times)
-  -m <modelname>       Use a specific model (default: gpt-4o-mini)
+  -m <modelname>       Use a specific model (default: gpt-6.2-astra)
   --help               Display this help text and exit
 
 Arguments:

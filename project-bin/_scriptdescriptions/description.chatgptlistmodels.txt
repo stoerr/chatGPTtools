@@ -1,3 +1,3 @@
-// AIGenVersion(677d6d03, scriptdescr.prompt-2cae325e, usage.chatgptlistmodels.txt-12c900c9)
+// AIGenVersion(677d6d03, scriptdescr.prompt-2cae325e, usage.chatgptlistmodels.txt-41c3afe3)
 
 Lists all available models for use.

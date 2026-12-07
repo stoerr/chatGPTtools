@@ -1,22 +1,24 @@
 
-chatgpt - Submit a prompt to ChatGPT conversation and print the response to stdout. The prompt can be given on the command line or read from stdin.
+chatgptresponses - Submit a prompt to ChatGPT conversation and print the response to stdout. The prompt can be given on the command line or read from stdin.
 
-Usage: chatgpt [options] [prompt]
+Usage: chatgptresponses [options] [prompt]
 
 Input Options:
   -               Reads prompt from stdin; if a prompt is given on the command line it is appended
-  -f filename     Includes the content of the given [f]ile as additional message in https://www.stoerr.net/blog/aimouth pattern. 
+  -f filename     Includes the content of the given [f]ile as additional message in https://www.stoerr.net/blog/aimouth pattern.
                   Can be given multiple times. if - is given as filename, the content is read from stdin.
   -fo filename    Same as -f but the [f]ile is [o]ptional.
   -ff filenames   Like -f, but for multiple text [ff]iles - all further arguments are treated as filenames until there is a switch.
+  -ffe            End for -ff sequence (essentially a noop)
   -fp filename    Includes the content of the given [f]ile as codeblock into the [p]rompt, together with the filename. Can be given multiple times.
   -i imagefile    Includes the given image file as [i]mage, together with the filename. Can be given multiple times.
+  -ii imagefiles  Like -i, but for multiple [ii]mage files - all further arguments are treated as image filenames until there is a switch.
   -iu imageurl    Includes the given [i]mage [u]rl as image, together with the url. Can be given multiple times.
   -id detaillevel Sets the image [d]etail level. Can be 'low', 'high', or 'auto'. Default is 'auto'.
   -a audiofile    Includes the given audio file as [a]udio. Can be given multiple times.
   -au audiourl    Includes the given [a]udio [u]rl as audio. Can be given multiple times.
   -af format      Sets the audio [f]ormat, if not obvious from the file name or url. Can be 'mp3', 'wav'. Default is 'mp3'.
-  
+
 Prompt Options:
   -p prefix       Prefix the [p]rompt with a string.
   -pf prefixfile  Prefix the [p]rompt with the contents of a [f]ile
@@ -31,10 +33,10 @@ System Message Options:
   -sf systemfile  Use as [s]ystem message the contents of the given file
   -sl key         Add a [s]ystem message from the ChatGPT prompt [l]ibrary using the given key with chatgptpromptlib
 
-Conversation Options: (only 1 turn per call chatgpt except with -cr/ca; the conversation state is kept in a file)
+Conversation Options: (only 1 turn per call chatgptresponses except with -cr/ca; the conversation state is kept in a file)
   -cf convfile    Use the given file to keep a [c]onversation state [f]ile. Either creates this file or updates it after the answer is received.
-  -cn             Starts a new stored [c]onversation: a [n]ew file in directory $HOME/.chatgpt/conversations is created and used as conversation state.
-  -cc             [C]onversation [c]ontinue for the last conversation: the last file in directory $HOME/.chatgpt/conversations is used as conversation state.
+  -cn             Starts a new stored [c]onversation: a [n]ew file in directory $HOME/.chatgpt.js/conversations is created and used as conversation state.
+  -cc             [C]onversation [c]ontinue for the last conversation: the last file in directory $HOME/.chatgpt.js/conversations is used as conversation state.
   -cl convfile    [C]onversation [l]oad from the given file and uses it for the conversation, but is not updating the file.
   -cd             [C]onversation file [d]elete: removes the last automatically created conversation file (-cn) and then exits.
   -cp             [C]onversation - [p]rints the conversation state as JSON and then exits. Use -cc or -cf to specify which file to print.
@@ -42,18 +44,25 @@ Conversation Options: (only 1 turn per call chatgpt except with -cr/ca; the conv
   -ca             [C]onversation - multi turn conversation with dictated [a]udio - abort the program to end this.
 
 Request Settings etc.:
-  -m modelname    Use a specific [m]odel (default: gpt-4o-mini)
-  -mh             Use the [m]odel with - at the time of updating this script - [h]ighest general intelligence ("gpt-4o")
-  -md             Use the [m]odel with - at the time of updating this script - best [d]eliberation ("o1-preview")
+  -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-6.2-sol)
+  -mh             Use the [m]odel with - at the time of updating this script - [h]ighest general intelligence ("gpt-6.2-astra" overridden with environment variable OPENAI_API_HIGHMODEL)
+  -md             Use the [m]odel with - at the time of updating this script - best [d]eliberation ("gpt-6.1-sol" overridden with environment variable OPENAI_API_THINKINGMODEL , -o reasoning.effort=high)
+  -mf             Use the [m]odel with - at the time of updating this script - [f]astest and cheapest ("gpt-6-luna" overridden with environment variable OPENAI_API_FASTMODEL)
+  -rs summarytype Set the [r]easoning [s]ummary type, e.g. "concise" (maps to reasoning.summary)
+  -rsa            Set [r]easoning summary to [a]uto (maps to reasoning.summary=auto)
   -t number       Set max [t]okens for response (default: no limit)
   -nr number      Generate this [n]umber of [r]esponses in a row (default: 1). Works only in simple settings - no tools etc.
   -v              [V]erbose output : prints the sent and received json message to stderr and gives info about connection retries
   -w column       [W]ord wrap the response to a specified column width using fmt.
   -abbrev         [Abbrev]iate ("clip") the message in the middle if it's too long for the model context window
-  -api url        Use this URL instead of the OpenAI chat completion [API] (e.g. for local LLM or OpenAI compatible APIs)
+  -api url        Use this URL instead of the OpenAI Responses API (e.g. for local LLM or OpenAI compatible APIs);
+                  the environment variable OPENAI_API_BASE would also override this.
+  -rh key=value   Add a [r]equest [h]eader, e.g. for authorization etc. Can be given multiple times.
   -o key=value    Other [o]ptions, e.g. for the OpenAI API -o temperature=0.5 . Can be given multiple times.
   -of key=file    Other [o]ptions read from a json [f]ile. Can be given multiple times.
   -ocf cfgfile    [O|ption [c]onfiguration [f]ile: read general options from a file.
+  -op prof,prof.. [O]ption [p]rofile: like -ocf but reads the options from the named files in ~/.chatgpt.js/profiles/
+  -nt             [N]o [t]houghts - removes a  thinking... response at the start of the response - e.g. DeepSeek-R1 does that.
   --              Last option - option parsing stops, the rest is taken as prompt. E.g. for finishing a -ff list.
 
 Response Options:
@@ -68,13 +77,33 @@ Response Options:
 
 Tooling options:
   -tf configfile  Use the given file as [t]ools configuration [f]ile for tools the LLM could use. Can be given multiple times.
-  -ts toolscript  Use the given script as [t]ool [s]cript for the LLM to use. It has to output a tools configuration file 
+  -ts toolscript  Use the given script as [t]ool [s]cript for the LLM to use. It has to output a tools configuration file
                   to stdout when called with parameter --openaitoolsconfig.
+  -tt             [T]hink [t]ool - add a pseudo tool the AI can write thoughts to, e.g. for some chain of thought prompting
+                  when you want JSON output that doesn't have room for discussion. Outputs the thoughts to stderr.
+  -tw             [T]ool [w]eb search - add a web search tool that submits a query to gpt-5-search-api and returns the result.
+  -ws             OpenAI hosted [w]eb [s]earch tool (runs server-side). Distinct from -tw, which uses a custom client-side search.
+  -fs vectorstore [F]ile [s]earch - add the OpenAI hosted file_search tool for the given vector store id.
+  -co [mem]       [C]ode interpreter - add the OpenAI hosted code_interpreter tool (runs python on OpenAI servers).
+                  Runs in an auto-created sandbox container that is reused across messages. Optional memory limit
+                  [mem] (1g|4g|16g|64g, default 1g) applies for the whole life of the container. Files the model
+                  generates in the container are downloaded to the current directory (see -cod).
+  -cod dir        [C]ode interpreter [d]ownload dir - directory where files generated by the code interpreter
+                  are saved. Implies -co. Default: current directory.
+  -cif file       [C]ode interpreter input [f]ile - upload the given local file (e.g. a csv) into the code
+                  interpreter container before the first run, so the model can read it. Can be given multiple
+                  times. Implies -co. The files are uploaded to a newly created explicit container.
+  -gi [file] [image model] OpenAI hosted [g]en[ i]mage tool - have the model create images. Generated image(s) are saved to
+                  file (default chatgpt-image-<timestamp>.png; multiple images get an index suffix like <file>-2.png). Optional
+                  image model (default gpt-image-2.5-flare), e.g. -gi otter.png gpt-image-2.5-sunburst.
+  -store val      Set the [store] parameter (true/false) of the OpenAI Responses API. Default false (sessionless with
+                  zero retention; then reasoning items are returned with encrypted_content). Use -store true to persist
+                  the conversation server-side.
 
 Help Options:
-  -h, --help      Show this [h]elp message
+  -h, --help, -?  Show this [h]elp message
   -ha, --helpai   Answer a question about the tool from this [h]elptext using [A]I and exit. The rest of the command line (prompt) is the question.
-  
+
 If the prompt or system message contain a construct like promptlib:key , the chatgptpromptlib command will be called with that key
 and this will be replaced with the prompt library entry, as an alternative to -pl key .
 
@@ -82,7 +111,7 @@ The conversation files contain JSON arrays of the conversation messages.
 
 A tools config file contains an array of tool definitions: {"function":{"name":...,"description:"...", "parameters":..., "strict":...},
 "commandline: [...], "stdin": ...}. The commandline array is used to call the tool, and stdin is the input for the tool.
-In the command line array and stdin, $args is replaced by the arguments given to the tool, and $toolcall is replaced by the tool call JSON. 
+In the command line array and stdin, $args is replaced by the arguments given to the tool, and $toolcall is replaced by the tool call JSON.
 In the case of a toolscript: if there is no commandline or stdin given, the script is just called with the tool call JSON.
 
 From https://github.com/stoerr/chatGPTtools .

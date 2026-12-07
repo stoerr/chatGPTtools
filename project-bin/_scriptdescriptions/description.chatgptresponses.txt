@@ -1,0 +1,3 @@
+// AIGenVersion(11499ab8, scriptdescr.prompt-2cae325e, usage.chatgptresponses.txt-3c1d743f)
+
+Submits a prompt for a conversation and prints the response to stdout, with options for managing conversation state and input sources.
