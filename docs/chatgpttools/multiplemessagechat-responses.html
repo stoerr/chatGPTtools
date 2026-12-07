@@ -1001,6 +1001,24 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                 return liveRow;
             }
 
+            /** Re-renders the live row's markdown using a true double buffer. The freshly rendered
+             * node is brought into place while the old rendering is still present (never a moment
+             * where the visible content collapses), then the old node is dropped. Because the swap
+             * happens within one synchronous layout, the visible block's height stays continuous, so
+             * the browser's scroll anchoring keeps the page from jumping to the top while the user
+             * is scrolled up into the growing answer. */
+            function renderLiveMarkdown(row) {
+                const html = markdownToHtml($(row).find('.message').val());
+                const renderDiv = $(row).find('.markdown-render');
+                if (renderDiv.length && renderDiv[0].innerHTML === html) return; // unchanged
+                const fresh = renderDiv[0].cloneNode(false);
+                fresh.innerHTML = html;
+                const parent = renderDiv[0].parentNode;
+                parent.insertBefore(fresh, renderDiv[0].nextSibling); // new rendered while old is present
+                renderDiv.remove();                                   // then drop the old (no collapse)
+                $(row).find('.message').hide();
+            }
+
             /** Appends streamed text to the live row and refreshes its display (throttled). */
             function appendLiveText(text) {
                 if (!text) return;
@@ -1015,7 +1033,7 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                         renderTimer = setTimeout(() => {
                             renderTimer = null;
                             if (liveRow) {
-                                applyRowDisplay(liveRow);
+                                renderLiveMarkdown(liveRow);
                                 // Only auto-scroll when the user is already near the bottom, so
                                 // streaming output never yanks the viewport away from where the
                                 // user is reading or scrolling.
