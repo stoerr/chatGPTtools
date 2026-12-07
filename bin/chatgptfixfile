@@ -6,7 +6,7 @@ print_help() {
   echo ""
   echo "Options:"
   echo "  -f <additionalfile>  Add an additional file to be passed to ChatGPT with -f option (can be used multiple times)"
-  echo "  -m <modelname>       Use a specific model (default: gpt-4o-mini)"
+  echo "  -m <modelname>       Use a specific model (default: gpt-6.2-astra)"
   echo "  --help               Display this help text and exit"
   echo ""
   echo "Arguments:"
@@ -29,7 +29,7 @@ if [[ $# -lt 2 ]]; then
   exit 1
 fi
 
-modelname="gpt-4o-mini"
+modelname="gpt-6.2-astra"
 
 # Parse options
 additional_files=()

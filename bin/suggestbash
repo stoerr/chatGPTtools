@@ -55,4 +55,4 @@ Check whether optional tools are in the path with the checkpath tool, and give i
 EOF
 }
 
-exec chatgpt -m gpt-4o -tf <(checkactiondescription) -s "$(sysmessage)" "$@"
+exec chatgptresponses -ws -md -tf <(checkactiondescription) -s "$(sysmessage)" "$@"
