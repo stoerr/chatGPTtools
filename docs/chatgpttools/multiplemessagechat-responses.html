@@ -1025,13 +1025,18 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                 parent.insertBefore(fresh, renderDiv[0].nextSibling); // new rendered while old is present
                 renderDiv.remove();                                   // then drop the old (no collapse)
                 $(row).find('.message').hide();
-                // Restore the reading position after the new layout settles; without the delay the
-                // browser re-adjusts scroll from the swap-induced scrollHeight change.
-                if (!nearBottom && pinned !== 0) {
-                    requestAnimationFrame(() => {
+                // After the new layout settles (next frame) decide where the viewport belongs:
+                // if the user was reading the streaming row, pin its top back to where it was; if
+                // they were at the bottom, follow the stream to the new bottom. Relying on a
+                // synchronous follow here would scroll against the pre-swap document height and
+                // jump. So both are deferred into a single rAF so they measure the swapped layout.
+                requestAnimationFrame(() => {
+                    if (nearBottom) {
+                        autoScrollIfAtBottom();
+                    } else if (pinned !== 0) {
                         window.scrollTo(0, row[0].getBoundingClientRect().top + window.scrollY + pinned);
-                    });
-                }
+                    }
+                });
             }
 
             /** Appends streamed text to the live row and refreshes its display (throttled). */
@@ -1049,10 +1054,8 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                             renderTimer = null;
                             if (liveRow) {
                                 renderLiveMarkdown(liveRow);
-                                // Only auto-scroll when the user is already near the bottom, so
-                                // streaming output never yanks the viewport away from where the
-                                // user is reading or scrolling.
-                                autoScrollIfAtBottom();
+                                // Scroll handling is deferred inside renderLiveMarkdown into the
+                                // frame after the swap so it measures post-swap layout.
                             }
                         }, 500);
                     }
@@ -1076,8 +1079,10 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                 const nearBottom = $(window).scrollTop() + $(window).height() >=
                     $(document).height() - 250;
                 if (nearBottom) {
+                    // Follow the growing content to the bottom. Do NOT also call
+                    // scrollIfNecessary() here: that scrolls the last message's top to the top
+                    // of the viewport, which drags the user away from a streaming bottom.
                     document.querySelector('#bottom').scrollIntoView(false);
-                    scrollIfNecessary();
                 }
             }
 
@@ -1621,8 +1626,12 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
     /** If the top of last non-empty div.message is no longer visible, scroll so that it is at the top of the page. */
     function scrollIfNecessary() {
         // find the last non-empty message , that is, whose text is not blank
+        // Skip textareas that are hidden because their row is being displayed as rendered
+        // markdown: a display:none textarea has no layout, so offset() reports 0 and would
+        // wrongly yank the viewport to the top. For rendered rows the visible .markdown-render
+        // div is what marks the live content, and renderLiveMarkdown anchors it explicitly.
         var lastMessage = $('.message').filter(function (index, element) {
-            return element.value.trim().length > 0;
+            return element.value.trim().length > 0 && $(element).is(':visible');
         }).last();
         if (lastMessage.length > 0) {
             var lastMessageTop = lastMessage.offset().top;
