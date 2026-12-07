@@ -1012,6 +1012,7 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                 const renderDiv = $(row).find('.markdown-render');
                 if (renderDiv.length && renderDiv[0].innerHTML === html) return; // unchanged
                 const fresh = renderDiv[0].cloneNode(false);
+                fresh.style.display = ''; // the row template renders it with display:none; show the new buffer
                 fresh.innerHTML = html;
                 const parent = renderDiv[0].parentNode;
                 parent.insertBefore(fresh, renderDiv[0].nextSibling); // new rendered while old is present
