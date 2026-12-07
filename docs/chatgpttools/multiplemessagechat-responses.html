@@ -1001,16 +1001,23 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                 return liveRow;
             }
 
-            /** Re-renders the live row's markdown using a true double buffer. The freshly rendered
-             * node is brought into place while the old rendering is still present (never a moment
-             * where the visible content collapses), then the old node is dropped. Because the swap
-             * happens within one synchronous layout, the visible block's height stays continuous, so
-             * the browser's scroll anchoring keeps the page from jumping to the top while the user
-             * is scrolled up into the growing answer. */
+            /** Re-renders the live row's markdown into a freshly built buffer, swapping the new node in
+             * place of the old (never a moment where the visible content collapses). Because re-parsing
+             * the accumulated markdown can reflow the content above the user's reading position, the
+             * browser's heuristic scroll anchoring may jump the viewport; so we instead save the live
+             * row's on-screen offset before the swap and restore it once the new layout has settled.
+             * If the user is near the bottom, we leave autoScrollIfAtBottom to follow the stream. */
             function renderLiveMarkdown(row) {
                 const html = markdownToHtml($(row).find('.message').val());
                 const renderDiv = $(row).find('.markdown-render');
                 if (renderDiv.length && renderDiv[0].innerHTML === html) return; // unchanged
+                // Preserve the row's position on screen (its top within the document is stable: content
+                // above it does not change while streaming, only this row grows). Save how far the row
+                // top sits above the viewport top, so we can pin it again after the swap.
+                const rowTop = row[0].getBoundingClientRect().top + window.scrollY;
+                const pinned = window.scrollY - rowTop;
+                const nearBottom = $(window).scrollTop() + $(window).height() >=
+                    $(document).height() - 250;
                 const fresh = renderDiv[0].cloneNode(false);
                 fresh.style.display = ''; // the row template renders it with display:none; show the new buffer
                 fresh.innerHTML = html;
@@ -1018,6 +1025,13 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                 parent.insertBefore(fresh, renderDiv[0].nextSibling); // new rendered while old is present
                 renderDiv.remove();                                   // then drop the old (no collapse)
                 $(row).find('.message').hide();
+                // Restore the reading position after the new layout settles; without the delay the
+                // browser re-adjusts scroll from the swap-induced scrollHeight change.
+                if (!nearBottom && pinned !== 0) {
+                    requestAnimationFrame(() => {
+                        window.scrollTo(0, row[0].getBoundingClientRect().top + window.scrollY + pinned);
+                    });
+                }
             }
 
             /** Appends streamed text to the live row and refreshes its display (throttled). */
