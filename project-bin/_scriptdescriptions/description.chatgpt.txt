@@ -1,3 +1,3 @@
-// AIGenVersion(43d484ef, scriptdescr.prompt-2cae325e, usage.chatgpt.txt-1a6a908d)
+// AIGenVersion(48980db2, scriptdescr.prompt-2cae325e, usage.chatgpt.txt-1a6a908d)
 
-Submits prompts for processing and manages conversation states, allowing for various input formats and response configurations.
+Submits prompts and manages conversations, including handling various input types and response formats.

@@ -115,9 +115,6 @@ Tooling options:
   -gi [file] [image model] OpenAI hosted [g]en[ i]mage tool - have the model create images. Generated image(s) are saved to
                   file (default chatgpt-image-<timestamp>.png; multiple images get an index suffix like <file>-2.png). Optional
                   image model (default gpt-image-2.5-flare), e.g. -gi otter.png gpt-image-2.5-sunburst.
-  -store val      Set the [store] parameter (true/false) of the OpenAI Responses API. Default false (sessionless with
-                  zero retention; then reasoning items are returned with encrypted_content). Use -store true to persist
-                  the conversation server-side.
 
 Help Options:
   -h, --help, -?  Show this [h]elp message
@@ -189,7 +186,7 @@ let codeInterpreterContainerId = undefined;
 let hostedWebSearchTool = false;
 let imageGenerationModel = undefined;
 let imageOutputFile = undefined;
-let storeParam = false;
+// storage always disabled: sessionless, zero retention (reasoning items come back as encrypted_content).
 
 const headers = {
     'Content-Type': 'application/json'
@@ -497,9 +494,6 @@ function parseArguments(arguments, cwd) {
                     imageGenerationModel = arguments[i + 1];
                     i++;
                 }
-            } else if (arg === '-store' && arguments[i + 1]) {
-                storeParam = arguments[i + 1] === 'true' || arguments[i + 1] === '1';
-                i++;
             } else if (arg === '-nt') {
                 noThoughts = true;
             } else if (arg === '-api' && arguments[i + 1]) {
@@ -772,7 +766,8 @@ function addFirstMessage(firstPrompt) {
 
 const requestData = {
     model: model,
-    user: 'chatgpt script'
+    user: 'chatgpt script',
+    store: false // Always store:false - sessionless, zero retention (reasoning items come back as encrypted_content).
 };
 
 for (const key in openAIOptions) {
@@ -796,9 +791,6 @@ if (maxTokens) {
     requestData.max_output_tokens = maxTokens;
 }
 
-if (storeParam !== undefined) {
-    requestData.store = storeParam;
-}
 
 if (numResponses > 1 && tools.length > 0) {
     console.error('Warning: -nr does not work together with tools, ignoring the extra responses.');

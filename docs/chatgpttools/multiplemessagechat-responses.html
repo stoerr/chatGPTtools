@@ -11,6 +11,22 @@
           integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
     <style>
+        /* Request / response dialog: status line and scrollable pretty-printed JSON body. */
+        .response-status {
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+        }
+        #requestresponse-json {
+            margin: 0;
+            max-height: 60vh;
+            overflow-y: auto;
+            background: #f6f8fa;
+            border: 1px solid #d0d7de;
+            border-radius: 6px;
+            padding: 10px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
         /* Rendered markdown display for assistant messages (opt-in via the checkbox). */
         .markdown-render {
             white-space: normal;
@@ -121,6 +137,14 @@
                 <button type="button" class="btn btn-primary" onclick="addFields()"
                         title="Adds some empty input fields">Add Fields
                 </button>
+                <button type="button" class="btn btn-primary" onclick="showRequest()"
+                        id="hps-chatgpt-showrequest" disabled
+                        title="Show the JSON of the last request sent">Show Request
+                </button>
+                <button type="button" class="btn btn-primary" onclick="showResponse()"
+                        id="hps-chatgpt-showresponse" disabled
+                        title="Show the HTTP status and body of the last response">Show Response
+                </button>
                 <button type="button" class="btn btn-primary" id="hps-chatgpt-dictate" onclick="startDictation()"
                         onmousedown="if (event.target.tagName !== 'SELECT') event.preventDefault()"
                         title="Dictate into the field that had the focus last, at the cursor position">Dictate
@@ -154,12 +178,12 @@
                     <option value="high">thinking: high</option>
                     <option value="max">thinking: max</option>
                 </select>
-                <input type="number" id="max_tokens" placeholder="max_tokens" value=""
-                       title="The maximum number of tokens to generate in the chat completion.">
-                <input type="number" id="n" placeholder="n" value=""
-                       title="How many chat completion choices to generate for each input message.">
-                <input type="number" id="seed" placeholder="seed" value=""
-                       title="The seed used in the generation, to fix the model behavior temporarily.">
+                <select id="reasoningsummary" title="Request a summary of the model's reasoning. 'auto' uses the most detailed summarizer the model supports; not all models/providers support summaries. Sent as reasoning.summary (Responses API).">
+                    <option value="" selected>reasoning summary: not requested</option>
+                    <option value="auto">reasoning summary: auto</option>
+                    <option value="concise">reasoning summary: concise</option>
+                    <option value="detailed">reasoning summary: detailed</option>
+                </select>
                 <input type="checkbox" id="jsonoutput"
                        title="Check this box to require JSON output. But you'll also need to tell the model to create JSON output, too."
                        value="jsonoutput">&nbsp;
@@ -208,11 +232,22 @@
             </div>
         </div>
         <!-- Added tools textarea -->
-        <div class="row mt-3">
+        <div class="row mt-3"  title="Include values sent in the request select which items appear in the response; e.g. <code>web_search_call.action.sources</code>. Buttons insert a starter JSON into the tools textarea below; a button stays highlighted while that tool type is present.">
             <div class="col-sm-2">
                 <label for="tools">Tools:</label>
             </div>
             <div class="col-sm-10">
+                <div class="mb-1">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="hps-chatgpt-tb-web_search_preview" onclick="insertToolTemplate('web_search_preview')"
+                            title="Insert a web_search_preview tool">web_search_preview</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="hps-chatgpt-tb-file_search" onclick="insertToolTemplate('file_search')"
+                            title="Insert a file_search tool over a vector store">file_search</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="hps-chatgpt-tb-code_interpreter" onclick="insertToolTemplate('code_interpreter')"
+                            title="Insert a code_interpreter tool">code_interpreter</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="hps-chatgpt-tb-computer_use_preview" onclick="insertToolTemplate('computer_use_preview')"
+                            title="Insert a computer_use_preview tool">computer_use_preview</button>
+                    <br/>
+                </div>
                 <textarea class="form-control" id="tools" rows="5"></textarea>
             </div>
         </div>
@@ -223,6 +258,75 @@
             </div>
             <div class="col-sm-10">
                 <textarea class="form-control" id="response_format" rows="5"></textarea>
+            </div>
+        </div>
+        <!-- Uncommon options: folded by default; the unfolded state and contents are kept in
+             the URL hash / localStorage like the other fields, so a set option auto-opens. -->
+        <details id="uncommon" class="mt-3">
+            <summary>Uncommon options</summary>
+            <div class="row mt-2">
+                <div class="col-sm-2">
+                    <label for="max_output_tokens">max_output_tokens:</label>
+                </div>
+                <div class="col-sm-10">
+                    <input type="number" id="max_output_tokens" step="1" min="1" placeholder="max_output_tokens"
+                           title="The maximum number of output tokens to generate. Maps from the Responses API max_output_tokens.">
+                    <input type="number" id="top_p" step="0.01" min="0" max="1" placeholder="top_p"
+                           title="An alternative to sampling with temperature, called nucleus sampling.">
+                    <input type="number" id="top_logprobs" step="1" min="0" placeholder="top_logprobs"
+                           title="Number of most likely tokens to return per position (0-20), for output text.">
+                    <input type="number" id="max_tool_calls" step="1" min="1" placeholder="max_tool_calls"
+                           title="Maximum number of tool calls the model may produce.">
+                    <select id="parallel_tool_calls"
+                            title="Whether the model may execute multiple tool calls in parallel.">
+                        <option value="" selected>parallel_tool_calls: not specified</option>
+                        <option value="true">parallel tool calls</option>
+                        <option value="false">sequential tool calls</option>
+                    </select>
+                </div>
+            </div>
+            <div class="row mt-2">
+                <div class="col-sm-2">
+                    <label for="metadata">metadata:</label>
+                </div>
+                <div class="col-sm-10">
+                    <input type="text" id="metadata" placeholder='{"key": "value"}' title="JSON object of up to 16 key/value pairs you can attach to the response and retrieve later.">
+                </div>
+            </div>
+            <div class="row mt-2">
+                <div class="col-sm-2">
+                    <label for="background">background:</label>
+                </div>
+                <div class="col-sm-10">
+                    <select id="background"
+                            title="Run the response in the background instead of waiting. Requires conversation storage; this session is stateless (store:false), so background responses cannot be continued here.">
+                        <option value="" selected>background: off</option>
+                        <option value="true">background: true</option>
+                    </select>
+                    <input type="text" id="background_options" placeholder="background_options"
+                           title="JSON object with background execution options, e.g. polling intervals.">
+                    <small class="text-muted">Runs the response server-side; a stateless session (store:false) cannot poll or continue it.</small>
+                </div>
+            </div>
+        </details>
+        <!-- Modal showing the last request / response JSON or response text. -->
+        <div class="modal fade" id="hps-chatgpt-requestresponse-modal" tabindex="-1" role="dialog"
+             aria-labelledby="hps-chatgpt-requestresponse-title" aria-hidden="true">
+            <div class="modal-dialog modal-xl" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="hps-chatgpt-requestresponse-title">Request / Response</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"
+                                onclick="closeRequestResponseModal()"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="response-status" id="requestresponse-status"></div>
+                        <pre id="requestresponse-json" class="pre-scrollable"></pre>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="closeRequestResponseModal()">Close</button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -335,16 +439,17 @@
     }
 
     /*
-    Model	API ID	Context / max output	Price per MTok (in / out)
-Claude Fable 5.1	claude-fable-5-1	1M / 128K	$10 / $50
-Claude Opus 5.5	claude-opus-5-5	1M / 128K	$4 / $20
-Claude Sonnet 5.5	claude-sonnet-5-5	1M / 128K	$2 / $10
-Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
+    Default model: GPT-6.2 Astra (gpt-6.2-astra) - 1,050,000 token context, reasoning model.
+    Reasoning models (gpt-6.*, gpt-5.*, o*) reject reasoning.effort:'none', so "thinking: off"
+    omits the parameter instead of sending 'none'. That is also the expected default for on.
+    This page is stateless: every Responses request sets store:false, so nothing is saved server
+    side. Continuity relies on replaying the encrypted reasoning items via reasoning.context=
+    'all_turns' -- previous_response_id/conversation are intentionally not supported.
      */
 
     const models = {
         'openai':
-            ['gpt-4.1-nano', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o', 'gpt-4.5-preview', 'o1-mini', 'o1', 'o3-mini', 'gpt-5-search-api', 'gpt-4-turbo', 'gpt-4', 'gpt-3.5-turbo', 'computer-use-preview'],
+            ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-5.5-pro', 'gpt-5.5', 'gpt-5.4-pro', 'gpt-5.4-mini', 'gpt-5.4', 'gpt-4.1-nano', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o'],
         'anthropic': ['claude-3-7-sonnet-20250219', 'claude-3-haiku-20240307', 'claude-3-opus-20240229'],
         'gemini': ['gemini-1.5-flash-latest', 'gemini-1.5-pro-latest', 'gemini-pro-vision']
     }
@@ -378,7 +483,15 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
         });
         $('#otherApiUrl, #otherAuthHeader, #otherAuthValue').on('input', saveSettings);
         $('#modelSelector').on('change', saveSettings);
-        $('#historysize, #temperature, #max_tokens, #n, #seed, #thinking').on('input', saveSettings);
+        $('#historysize, #temperature, #max_output_tokens, #thinking, #reasoningsummary').on('input', saveSettings);
+        $('#top_p, #top_logprobs, #max_tool_calls, #parallel_tool_calls, #metadata, #background, #background_options').on('input', saveSettings);
+        $('#uncommon').on('toggle', function () {
+            // Auto-open once a user sets an uncommon option.
+            if ($('#uncommon').prop('open') === false && uncommonOptionSet()) {
+                $('#uncommon').prop('open', true);
+            }
+            saveSettings();
+        });
         $('#jsonoutput').on('change', saveSettings);
         $('#streaming').on('change', saveSettings);
         $('#markdownrender').on('change', function () {
@@ -388,6 +501,12 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
 
         // Save edits immediately; browser shutdown callbacks are not guaranteed to run.
         $(document).on('input change', '.message, .type, #json, #tools, #response_format, #initialprompt', saveChat);
+        // Keep the tool template buttons' highlight in sync with the tools textarea content.
+        $(document).on('input change', '#tools', updateToolTemplateButtons);
+        // The highlight needs re-applying after a stored session is restored.
+        $(document).ready(function () {
+            setTimeout(updateToolTemplateButtons, 100);
+        });
         window.addEventListener('pagehide', saveChat);
         document.addEventListener('visibilitychange', function () {
             if (document.visibilityState === 'hidden') saveChat();
@@ -433,9 +552,12 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
 
     function applySettings(settings) {
         for (const field of ['apiSelector', 'otherApiUrl', 'otherAuthHeader', 'otherAuthValue',
-            'historysize', 'temperature', 'max_tokens', 'n', 'seed', 'thinking']) {
+            'historysize', 'temperature', 'max_output_tokens', 'thinking', 'reasoningsummary',
+            'top_p', 'top_logprobs', 'max_tool_calls', 'parallel_tool_calls', 'metadata',
+            'background', 'background_options']) {
             if (Object.prototype.hasOwnProperty.call(settings, field)) $('#' + field).val(settings[field]);
         }
+        $('#uncommon').prop('open', Boolean(settings.uncommonOpen));
         pendingModel = settings.modelSelector || null;
         $('#jsonoutput').prop('checked', Boolean(settings.jsonoutput));
         // Default to rendering markdown when the setting is absent (checked).
@@ -461,13 +583,20 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             otherAuthValue: $('#otherAuthValue').val(),
             historysize: $('#historysize').val(),
             temperature: $('#temperature').val(),
-            max_tokens: $('#max_tokens').val(),
-            n: $('#n').val(),
-            seed: $('#seed').val(),
+            max_output_tokens: $('#max_output_tokens').val(),
             thinking: $('#thinking').val(),
+            reasoningsummary: $('#reasoningsummary').val(),
             jsonoutput: $('#jsonoutput').is(':checked'),
             markdownrender: $('#markdownrender').is(':checked'),
-            streaming: $('#streaming').is(':checked')
+            streaming: $('#streaming').is(':checked'),
+            top_p: $('#top_p').val(),
+            top_logprobs: $('#top_logprobs').val(),
+            max_tool_calls: $('#max_tool_calls').val(),
+            parallel_tool_calls: $('#parallel_tool_calls').val(),
+            metadata: $('#metadata').val(),
+            background: $('#background').val(),
+            background_options: $('#background_options').val(),
+            uncommonOpen: $('#uncommon').prop('open')
         };
     }
 
@@ -598,8 +727,8 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                         if (!aHasDate && bHasDate) return -1;
                         return a.localeCompare(b);
                     });
-                    if (models.includes('gpt-5.5')) { // default model
-                        models.unshift('gpt-5-search-api');
+                    if (models.includes('gpt-6.2-astra')) { // default model
+                        models.unshift('gpt-6.2-astra');
                     }
                     return models
                 }
@@ -815,6 +944,8 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                 model: document.getElementById("modelSelector").value,
                 input: input
             };
+            // NEVER store anything: this tool is stateless, heads against privacy sticky the user cares about.
+            request.store = false;
             if (systemText) {
                 request.instructions = systemText;
             }
@@ -827,15 +958,25 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             if (temperature) {
                 request.temperature = Number(temperature);
             }
-            var max_tokens = $('#max_tokens').val();
-            if (max_tokens) {
-                // Responses API calls the output token limit max_output_tokens.
-                request.max_output_tokens = Number(max_tokens);
+            // Uncommon options from the folded panel; empty values are omitted entirely.
+            var maxOutputTokens = $('#max_output_tokens').val();
+            if (maxOutputTokens) {
+                request.max_output_tokens = Number(maxOutputTokens);
             }
+            var parallelToolCalls = $('#parallel_tool_calls').val();
             var thinking = $('#thinking').val();
-            if (thinking) {
+            var reasoningModel = /gpt-6|gpt-5|o1|o3|o5/.test(request.model);
+            // Reasoning models reject reasoning.effort:'none'; omitting the parameter is the
+            // correct way to disable reasoning there. (Chat-Completions path keeps 'none'.)
+            if (!(thinking === 'off' && reasoningModel) && thinking) {
                 request.reasoning = Object.assign({}, request.reasoning,
                     {effort: {off: 'none', low: 'low', med: 'medium', high: 'high', max: 'max'}[thinking]});
+            }
+            var reasoningSummary = $('#reasoningsummary').val();
+            if (reasoningSummary) {
+                // Ask the model for a summary of its reasoning (reasoning.summary). Until the
+                // summary is verified for the org, the response may come back without it.
+                request.reasoning = Object.assign({}, request.reasoning, {summary: reasoningSummary});
             }
             var jsonoutput = $('#jsonoutput').is(':checked');
             if (jsonoutput) {
@@ -858,6 +999,43 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                     alert('Invalid JSON in tools field');
                 }
             }
+            // Uncommon options from the folded panel; empty values are omitted entirely.
+            var parallelToolCalls = $('#parallel_tool_calls').val();
+            if (parallelToolCalls) {
+                request.parallel_tool_calls = parallelToolCalls === 'true';
+            }
+            var topP = $('#top_p').val();
+            if (topP) {
+                request.top_p = Number(topP);
+            }
+            var topLogprobs = $('#top_logprobs').val();
+            if (topLogprobs) {
+                request.top_logprobs = Number(topLogprobs);
+            }
+            var maxToolCalls = $('#max_tool_calls').val();
+            if (maxToolCalls) {
+                request.max_tool_calls = Number(maxToolCalls);
+            }
+            var metadata = $('#metadata').val();
+            if (metadata) {
+                try {
+                    request.metadata = JSON.parse(metadata);
+                } catch (e) {
+                    alert('Invalid JSON in metadata field');
+                }
+            }
+            var background = $('#background').val();
+            if (background === 'true') {
+                request.background = true;
+                var backgroundOptions = $('#background_options').val();
+                if (backgroundOptions) {
+                    try {
+                        request.background_options = JSON.parse(backgroundOptions);
+                    } catch (e) {
+                        alert('Invalid JSON in background_options field');
+                    }
+                }
+            }
             return request;
         }
 
@@ -871,17 +1049,11 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             if (temperature) {
                 request.temperature = Number(temperature);
             }
-            var max_tokens = $('#max_tokens').val();
-            if (max_tokens) {
-                request.max_tokens = Number(max_tokens);
-            }
-            var n = $('#n').val();
-            if (n) {
-                request.n = Number(n);
-            }
-            var seed = $('#seed').val();
-            if (seed) {
-                request.seed = Number(seed);
+            var max_output_tokens = $('#max_output_tokens').val();
+            if (max_output_tokens) {
+                // The folded panel is named for the Responses API; the Chat-Completions
+                // endpoint still calls the output token limit max_tokens.
+                request.max_tokens = Number(max_output_tokens);
             }
             var thinking = $('#thinking').val();
             if (thinking) {
@@ -958,9 +1130,11 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             // read the event stream and assemble a final response object for the caller.
             if ($('#streaming').is(':checked') && apiUrl === 'https://api.openai.com/v1/responses') {
                 request.stream = true;
+                rememberRequest(request);
                 return streamOpenAIResponse(apiUrl, headers, request, resultcb, errorcb);
             }
 
+            rememberRequest(request);
             return $.ajax({
                 url: apiUrl,
                 type: 'POST',
@@ -968,9 +1142,42 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                 contentType: 'application/json',
                 headers: headers,
                 data: JSON.stringify(request),
-                success: resultcb,
-                error: errorcb
+                success: function (data, status, xhr) {
+                    rememberResponse(data, xhr);
+                    resultcb(data);
+                },
+                error: function (xhr, status, errorThrown) {
+                    rememberResponse(null, xhr);
+                    errorcb(xhr, status, errorThrown);
+                }
             });
+        }
+
+        /** Remembers the last request body sent (for the "Show Request" dialog). This runs before
+         * every actual network call from makeCall, so a successful or retried attempt both count. */
+        function rememberRequest(request) {
+            lastRequest = JSON.parse(JSON.stringify(request));
+            $('#hps-chatgpt-showrequest, #hps-chatgpt-showresponse').prop('disabled', lastRequest ? false : true);
+        }
+
+        /** Remembers the last response and its HTTP status/status-text for the "Show Response" dialog.
+         * Body is the parsed JSON object when available; for non-JSON bodies (including parse errors)
+         * the raw response text is kept instead and shown as plain text. */
+        function rememberResponse(data, xhr) {
+            if (!lastRequest) return; // never got a request through
+            const status = xhr && (xhr.status !== undefined ? xhr.status : xhr.statusCode) || null;
+            const statusText = (xhr && xhr.statusText) || '';
+            let body = data;
+            let plainText = null;
+            if (body === null && xhr && xhr.responseText) {
+                // Non-JSON body (or a parse error): expose the raw text and the parsed object if any.
+                plainText = String(xhr.responseText).slice(0, 5000);
+                body = xhr.responseJSON || null;
+            }
+            lastResponse = {status: status, statusText: statusText, body: body, plainText: plainText};
+            if (lastResponse) {
+                $('#hps-chatgpt-showrequest, #hps-chatgpt-showresponse').prop('disabled', false);
+            }
         }
 
         /** Streams a Responses API request via fetch/SSE, accumulates the assistant text and
@@ -1174,6 +1381,7 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                     liveStreamingRow = null;
                     let text = '';
                     try { text = await response.text(); } catch (e) {}
+                    rememberResponse(null, {status: response.status, statusText: response.statusText, responseText: text, responseJSON: null});
                     const e = new Error('HTTP ' + response.status + ': ' + text.slice(0, 500));
                     e.status = response.status;
                     e.responseJSON = {error: text.slice(0, 500)};
@@ -1196,6 +1404,7 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                     }
                 }
                 handleSseEvent(buffer); // flush any trailing data
+                rememberResponse(finalObj, {status: response.status, statusText: response.statusText});
                 finalizeStream();
             }).catch((err) => {
                 if (err.name === 'AbortError') return; // user pressed stop; leave the UI alone
@@ -1210,7 +1419,109 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
 
     // Set to the live assistant row while a streaming response is in flight, so processResult
     // knows the text is already on screen and must not be added again. Cleared on completion/error.
-    let liveStreamingRow = null;
+    let liveStreamingRow = null; // cleared on completion/error; see streamOpenAIResponse
+
+    // Last request body and last response (body + HTTP status), for the Show Request/Response dialogs.
+    let lastRequest = null;
+    let lastResponse = null;
+
+    /** True once one of the folded "uncommon options" fields has a non-empty value. */
+    function uncommonOptionSet() {
+        return ['max_output_tokens', 'top_p', 'top_logprobs', 'max_tool_calls', 'parallel_tool_calls',
+            'metadata', 'background', 'background_options'].some(function (id) {
+            return $('#uncommon').find('#' + id).val() !== '';
+        });
+    }
+
+    /** Inserts one of the predefined tool templates into the tools textarea. */
+    function insertToolTemplate(name) {
+        const templates = {
+            web_search_preview: [{type: 'web_search_preview'}],
+            file_search: [{
+                type: 'file_search',
+                vector_store_ids: ['vs_xxxxxz9akx83F3AI']
+            }],
+            code_interpreter: [{type: 'code_interpreter'}],
+            computer_use_preview: [{type: 'computer_use_preview', display_width: 1024, display_height: 768}]
+        };
+        // Merge into the existing tools array so selecting several templates still yields one valid JSON array.
+        let tools = [];
+        const current = $('#tools').val().trim();
+        if (current) {
+            try { tools = JSON.parse(current); } catch (e) { /* malformed content: replace rather than append */ }
+            if (!Array.isArray(tools)) tools = [];
+        }
+        tools = tools.concat(templates[name]);
+        $('#tools').val(JSON.stringify(tools, null, 2));
+        saveChat();
+        updateToolTemplateButtons();
+    }
+
+    /** Highlights the template buttons for tool types currently present in the tools textarea. */
+    function updateToolTemplateButtons() {
+        const types = {};
+        try {
+            const parsed = JSON.parse($('#tools').val().trim());
+            if (Array.isArray(parsed)) parsed.forEach(function (t) { if (t && t.type) types[t.type] = true; });
+        } catch (e) { /* malformed JSON: no highlights */ }
+        ['web_search_preview', 'file_search', 'code_interpreter', 'computer_use_preview'].forEach(function (name) {
+            $('#hps-chatgpt-tb-' + name).toggleClass('active', Boolean(types[name]));
+        });
+    }
+
+    /** Pretty-prints a value as indented JSON, or returns the plain text for non-JSON values. */
+    function toDisplayJson(value) {
+        try {
+            return JSON.stringify(value, null, 2);
+        } catch (e) {
+            return String(value);
+        }
+    }
+
+    /** Displays the last request body pretty-printed. */
+    function showRequest() {
+        if (!lastRequest) return;
+        $('#hps-chatgpt-requestresponse-title').text('Last request (OpenAI ' +
+            ($('#modelSelector').val() || '') + ')');
+        $('#requestresponse-status').text('');
+        $('#requestresponse-json').text(JSON.stringify(lastRequest, null, 2));
+        openRequestResponseModal();
+    }
+
+    /** Displays the last response's HTTP status and body (pretty-printed JSON, or plain text). */
+    function showResponse() {
+        if (!lastResponse) return;
+        $('#hps-chatgpt-requestresponse-title').text('Last response');
+        $('#requestresponse-status').text('HTTP ' + (lastResponse.status === null ? '?' : lastResponse.status) +
+            (lastResponse.statusText ? ' ' + lastResponse.statusText : ''));
+        const body = lastResponse.body;
+        $('#requestresponse-json').text(body === null ? (lastResponse.plainText || '(no body)') : toDisplayJson(body));
+        openRequestResponseModal();
+    }
+
+    function openRequestResponseModal() {
+        const modal = new bootstrap.Modal(document.getElementById('hps-chatgpt-requestresponse-modal'));
+        modal.show();
+        document.addEventListener('keydown', requestResponseEscHandler);
+    }
+
+    function closeRequestResponseModal() {
+        const modalEl = document.getElementById('hps-chatgpt-requestresponse-modal');
+        const modal = bootstrap.Modal.getInstance(modalEl);
+        if (modal) modal.hide();
+        document.removeEventListener('keydown', requestResponseEscHandler);
+    }
+
+    function requestResponseEscHandler(e) {
+        if (e.key === 'Escape') closeRequestResponseModal();
+    }
+
+    // Close the modal via the backdrop or the bootstrap X without our own listener lingering.
+    $(document).ready(function () {
+        $('#hps-chatgpt-requestresponse-modal').on('hidden.bs.modal', function () {
+            document.removeEventListener('keydown', requestResponseEscHandler);
+        });
+    });
 
     function processResult(data) {
         waiting(false);
@@ -1220,6 +1531,7 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             // content that can be echoed back on a later turn (see buildOpenAIResponseRequest).
             var texts = [];
             var reasoningItems = [];
+            var summaries = [];
             for (const item of data.output) {
                 if (item.type === 'message' && Array.isArray(item.content)) {
                     for (const part of item.content) {
@@ -1227,9 +1539,23 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
                             texts.push(part.text);
                         }
                     }
-                } else if (item.type === 'reasoning' && item.encrypted_content) {
-                    reasoningItems.push(item);
+                } else if (item.type === 'reasoning') {
+                    if (item.encrypted_content) {
+                        reasoningItems.push(item);
+                    }
+                    // An opted-in reasoning summary (reasoning.summary) comes back as
+                    // item.summary[] of summary_text parts; surface it above the answer.
+                    if (Array.isArray(item.summary)) {
+                        for (const part of item.summary) {
+                            if (part && part.type === 'summary_text' && part.text) {
+                                summaries.push(part.text);
+                            }
+                        }
+                    }
                 }
+            }
+            if (summaries.length) {
+                texts.unshift('_Reasoning summary:_\n\n' + summaries.join('\n\n'));
             }
             if (liveStreamingRow) {
                 // The assistant text was already streamed into the live row; only attach any
@@ -1696,12 +2022,15 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
         if (request.model) {
             $('#modelSelector').val(request.model);
         }
-        if (request["max_tokens"]) {
-            $('#max_tokens').val(request["max_tokens"]);
+        if (request["max_output_tokens"]) {
+            $('#max_output_tokens').val(request["max_output_tokens"]);
         }
         if (request.reasoning_effort) {
             var reverseThinking = {none: 'off', low: 'low', medium: 'med', high: 'high', max: 'max'};
             $('#thinking').val(reverseThinking[request.reasoning_effort] || request.reasoning_effort);
+        }
+        if (request.reasoning && request.reasoning.summary) {
+            $('#reasoningsummary').val(request.reasoning.summary);
         }
         if (request.tools) {
             $('#tools').val(JSON.stringify(request.tools, null, 2));
@@ -1761,8 +2090,8 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
             messages: messages
         };
 
-        if ($('#max_tokens').val()) {
-            request.max_tokens = Number($('#max_tokens').val());
+        if ($('#max_output_tokens').val()) {
+            request.max_output_tokens = Number($('#max_output_tokens').val());
         }
         var thinking = $('#thinking').val();
         if (thinking) {
