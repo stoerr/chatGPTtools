@@ -42,6 +42,7 @@
                 <button id="hps-chatgpt-submit" onclick="window.hpsChatGPTBookmarklet.submitQuestion()"
                         title="Submits the question to ChatGPT; pressing Enter also submits.">Submit
                 </button>
+                <div class="hps-chatgpt-options">
                 <span class="hps-chatgpt-option" title="Send the webpage text content to the AI for processing."><input type="checkbox" id="hps-chatgpt-include-page-content" class="hps-chatgpt-include-page-content"
                            checked="checked"/><label for="hps-chatgpt-include-page-content">content</label></span>
                 <span class="hps-chatgpt-option" title="Keep the conversation history so the AI has context of earlier questions and answers."><input type="checkbox" id="hps-chatgpt-conversation" class="hps-chatgpt-conversation"/><label for="hps-chatgpt-conversation">conversation</label></span>
@@ -49,6 +50,7 @@
                 <span class="hps-chatgpt-option" title="Let the model search the web (adds the web_search tool to the request)."><input type="checkbox" id="hps-chatgpt-web-search"/><label for="hps-chatgpt-web-search">search</label></span>
                 <span class="hps-chatgpt-option" title="Offer the code interpreter tool."><input type="checkbox" id="hps-chatgpt-code-interpreter"/><label for="hps-chatgpt-code-interpreter">code</label></span>
                 <span class="hps-chatgpt-option" title="Offer programmatic tool calling (needs code)."><input type="checkbox" id="hps-chatgpt-programmatic" disabled/><label for="hps-chatgpt-programmatic">programmatic</label></span>
+                </div>
                 <div class="hps-chatgpt-selectors">
                     <label for="hps-chatgpt-backend-selector" class="hps-chatgpt-label">Backend:</label>
                     <select id="hps-chatgpt-backend-selector" class="hps-chatgpt-select hps-chatgpt-backend-selector"></select>

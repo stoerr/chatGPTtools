@@ -14,7 +14,7 @@ Standalone browser bookmarklet (no build step). Scope: this directory only.
 - `README.md` — user documentation; `CHAT.md`, `ideas.txt` — notes.
 
 ## Rules
-- **Cache busting**: `CACHE_BUST` in `ChatGPTBookmarklet.js` (currently `v20261209r`) must be bumped whenever any html/css/js loaded at runtime changes. Otherwise browsers serve stale files.
+- **Cache busting**: `CACHE_BUST` in `ChatGPTBookmarklet.js` (currently `v20261209w`) must be bumped whenever any html/css/js loaded at runtime changes. Otherwise browsers serve stale files.
 - **Conversation input rule**: when the "conversation" checkbox is on, the input field is cleared only if its content is unmodified since the last request sent to the AI. If the user has edited it since then, keep it.
   - Implemented via `inputBaseline` (set on each AI request, on history restore, on leaving conversation, reset in `newChat`) and `isInputUnmodified()` in `ChatGPTBookmarklet-impl.js`. An unsent edit stays in the input; the edited text is not moved into the transcript.
 - Configuration is embedded into the bookmarklet code (no runtime config store); the generator (`index.html`) must stay in sync with the config schema in `README.md`.

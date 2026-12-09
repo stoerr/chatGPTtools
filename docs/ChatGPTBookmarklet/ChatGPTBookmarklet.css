@@ -122,6 +122,8 @@
 }
 
 .hps-chatgpt-controls {
+    display: flex !important;
+    flex-wrap: wrap !important;
     align-items: center !important;
     margin-bottom: 10px !important;
 }
@@ -130,6 +132,16 @@
     display: inline-flex !important;
     align-items: center !important;
     white-space: nowrap !important;
+}
+
+/* Submit stays left; the checkbox group fills the rest and right-aligns every wrapped line. */
+.hps-chatgpt-options {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
 }
 
 .hps-chatgpt-controls input[type="checkbox"] + label {
@@ -238,7 +250,7 @@
     border: 1px solid var(--hps-border) !important;
     position: absolute !important;
     top: 4px !important;
-    right: 20px !important;
+    right: 4px !important;
     z-index: 1 !important;
     margin: 0 !important;
 }

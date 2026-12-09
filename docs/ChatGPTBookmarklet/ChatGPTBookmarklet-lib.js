@@ -336,7 +336,9 @@
                 if (options.verbosity) body.text = { verbosity: options.verbosity };
                 if (this.isReasoningModel(selectedModel)) body.reasoning = { summary: 'concise' };
 
-                const data = await this.postWithRetry(url, { method: 'POST', headers: headers, body: JSON.stringify(body) });
+                const data = options.onText
+                    ? await this.streamResponse(url, { method: 'POST', headers: headers, body: JSON.stringify({ ...body, stream: true }) }, options.onText)
+                    : await this.postWithRetry(url, { method: 'POST', headers: headers, body: JSON.stringify(body) });
                 const output = data.output || [];
                 const call = output.find(item => item.type === 'function_call');
                 if (call) {
@@ -356,6 +358,52 @@
 
         /** POST a JSON request, retrying on HTTP 429 as directed by the API response. Returns the parsed JSON body. */
         postWithRetry: async function (url, requestOptions) {
+            const response = await this.fetchWithRetry(url, requestOptions);
+            return response.json();
+        },
+
+        /**
+         * Streams a Responses API request (stream: true). Calls onText with the accumulated output text on each delta
+         * and resolves to the final response object.
+         */
+        streamResponse: async function (url, requestOptions, onText) {
+            const response = await this.fetchWithRetry(url, requestOptions);
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            let text = '';
+            let finalResponse = null;
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) {
+                    if (!line.startsWith('data:')) continue;
+                    const payload = line.slice(5).trim();
+                    if (!payload || payload === '[DONE]') continue;
+                    const event = JSON.parse(payload);
+                    if (event.type === 'response.output_text.delta') {
+                        text += event.delta;
+                        onText(text);
+                    } else if (event.type === 'response.completed' || event.type === 'response.incomplete') {
+                        finalResponse = event.response;
+                    } else if (event.type === 'response.failed') {
+                        throw new Error('ChatGPT response failed: ' + ((event.response && event.response.error && event.response.error.message) || 'unknown error'));
+                    } else if (event.type === 'error') {
+                        throw new Error('ChatGPT stream error: ' + (event.message || 'unknown error'));
+                    }
+                }
+            }
+            if (!finalResponse) {
+                throw new Error('ChatGPT stream ended without a final response.');
+            }
+            return finalResponse;
+        },
+
+        /** fetch with the HTTP 429 retry loop; throws on any other non-OK status and returns the ok Response. */
+        fetchWithRetry: async function (url, requestOptions) {
             let retries = 0;
             let response;
             while (true) {
@@ -376,7 +424,7 @@
                 const responseText = await response.text();
                 throw new Error('Problem fetching data from ChatGPT API: ' + response.status + ' ' + response.statusText + ' ' + responseText, {cause: responseText});
             }
-            return response.json();
+            return response;
         },
 
         /** Converts chat messages to Responses API input. System messages become instructions. */

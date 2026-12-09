@@ -112,8 +112,19 @@
                 webSearch: checked('hps-chatgpt-web-search'),
                 codeInterpreter: checked('hps-chatgpt-code-interpreter'),
                 programmatic: checked('hps-chatgpt-programmatic'),
-                verbosity: verbosity ? verbosity.value : ''
+                verbosity: verbosity ? verbosity.value : '',
+                // Single-answer mode streams into the answer area; conversation mode waits for the full reply.
+                onText: this.conversationCheckbox.checked ? undefined : this.showStreamingAnswer.bind(this)
             };
+        },
+
+        /** Shows the partial answer while it streams in and keeps the newest text in view. */
+        showStreamingAnswer: function (text) {
+            this.answerfield.classList.remove('hps-chatgpt-thinking');
+            this.answerfield.innerHTML = this.markdownToHtml(text);
+            this.fitAnswerFont();
+            const response = document.getElementById('hps-chatgpt-response');
+            if (response) response.scrollTop = response.scrollHeight;
         },
 
         /** Checkboxes whose state is remembered in localStorage. "content" is not listed: it is always on at start. */
