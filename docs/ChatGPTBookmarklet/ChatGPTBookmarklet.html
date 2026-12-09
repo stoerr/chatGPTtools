@@ -11,101 +11,108 @@
 </head>
 <body>
 <div class="hpsChatGPTDialog-container">
-    <div id="hpsChatGPTDialog" class="hps-chatgpt-dialog" onkeydown="window.hpsChatGPTBookmarklet.handleKeydown(event)">
+    <div id="hps-chatgpt-dialog" class="hps-chatgpt-dialog" role="dialog" aria-label="ChatGPT" onkeydown="window.hpsChatGPTBookmarklet.handleKeydown(event)">
         <div id="hps-chatgpt-dragheader">
             <div class="hps-chatgpt-header">
-                <h2>Summary/Q&A with ChatGPT</h2>
+                <h2>Summary/Q&amp;A with ChatGPT</h2>
                 <div class="hps-chatgpt-header-controls">
-                    <button id="hpsChatGPTMaximize" class="hps-chatgpt-maximize"
-                            onclick="window.hpsChatGPTBookmarklet.toggleMaximize()">&#xFF0B;
+                    <button id="hps-chatgpt-maximize" class="hps-chatgpt-maximize"
+                            onclick="window.hpsChatGPTBookmarklet.toggleMaximize()"
+                            title="Maximize / restore the dialog" aria-label="Maximize / restore">&#xFF0B;
                     </button>
-                    <button id="hpsChatGPTExpandLeft" onclick="window.hpsChatGPTBookmarklet.expandLeft()">&#x2B05;
+                    <button id="hps-chatgpt-expand-left" onclick="window.hpsChatGPTBookmarklet.expandLeft()"
+                            title="Dock the dialog to the left side" aria-label="Dock left">&#x2B05;
                     </button>
-                    <button id="hpsChatGPTInsertInPage" onclick="window.hpsChatGPTBookmarklet.sidebyside()">&#x23B8;&#x23B9;</button>
-                    <button id="hpsChatGPTExpandRight" onclick="window.hpsChatGPTBookmarklet.expandRight()">&#x27A1;
+                    <button id="hps-chatgpt-insert-in-page" onclick="window.hpsChatGPTBookmarklet.sidebyside()"
+                            title="Show the dialog side by side with the page" aria-label="Side by side">&#x23B8;&#x23B9;</button>
+                    <button id="hps-chatgpt-expand-right" onclick="window.hpsChatGPTBookmarklet.expandRight()"
+                            title="Dock the dialog to the right side" aria-label="Dock right">&#x27A1;
                     </button>
-                    <button id="hpsChatGPTCloseTop" class="hps-chatgpt-close"
-                            onclick="window.hpsChatGPTBookmarklet.hideDialog()">&#x2716;
+                    <button id="hps-chatgpt-close-top" class="hps-chatgpt-close"
+                            onclick="window.hpsChatGPTBookmarklet.hideDialog()" title="Hide the dialog" aria-label="Close">&#x2716;
                     </button>
                 </div>
             </div>
         </div>
         <div class="hps-chatgpt-content">
-            <label for="hpsChatGPTQuestion" class="hidden">Question</label>
-            <textarea id="hpsChatGPTQuestion" class="hps-chatgpt-question" placeholder="Ask a question"
+            <label for="hps-chatgpt-question" class="hidden">Question</label>
+            <textarea id="hps-chatgpt-question" class="hps-chatgpt-question" placeholder="Ask a question"
                       rows="5" aria-label="Question"></textarea>
             <div class="hps-chatgpt-controls">
-                <button id="hpsChatGPTSubmit" onclick="window.hpsChatGPTBookmarklet.submitQuestion()"
+                <button id="hps-chatgpt-submit" onclick="window.hpsChatGPTBookmarklet.submitQuestion()"
                         title="Submits the question to ChatGPT; pressing Enter also submits.">Submit
                 </button>
-                <span title="Send the webpage text content to the AI for processing.">
-                    <input type="checkbox" id="hpsChatGPTIncludePageContent" class="hps-chatgpt-include-page-content"
-                           checked="checked"/>
-                    <label for="hpsChatGPTIncludePageContent">content</label>
-                </span>
-                <span title="Keep the conversation history so the AI has context of earlier questions and answers.">
-                    <input type="checkbox" id="hpsChatGPTConversation" class="hps-chatgpt-conversation"/>
-                    <label for="hpsChatGPTConversation">conversation</label>
-                </span>
-                <span title="Send a picture of the web page to the AI.">
-                    <input type="checkbox" id="hpsChatGPTIncludeScreenshot" class="hps-chatgpt-include-screenshot"/>
-                    <label for="hpsChatGPTIncludeScreenshot">screenshot</label>
-                    <label for="hpsChatGPTPredefinedPrompt" class="hidden">Predefined prompts</label>
-                    <select id="hpsChatGPTPredefinedPrompt">
-                        <option value="">Prompt examples</option>
-                    </select>
-                </span>
-                <div class="hps-chatgpt-selectors">
-                    <label for="hpsChatGPTBackendSelector">Backend:</label>
-                    <select id="hpsChatGPTBackendSelector" class="hps-chatgpt-backend-selector"></select>
-                    <label for="hps-chatgpt-model-selector">Model:</label>
-                    <select id="hps-chatgpt-model-selector">
-                        <option value="gpt-6.2-sol" selected>gpt-6.2-sol</option>
-                    </select>
-                    <button id="hps-chatgpt-search-button" style="display:none; margin-left:6px;" title="Use gpt-5-search-api that can do internet searches.">Search</button>
+                <div class="hps-chatgpt-options">
+                <span class="hps-chatgpt-option" title="Send the webpage text content to the AI for processing."><input type="checkbox" id="hps-chatgpt-include-page-content" class="hps-chatgpt-include-page-content"
+                           checked="checked"/><label for="hps-chatgpt-include-page-content">content</label></span>
+                <span class="hps-chatgpt-option" title="Keep the conversation history so the AI has context of earlier questions and answers."><input type="checkbox" id="hps-chatgpt-conversation" class="hps-chatgpt-conversation"/><label for="hps-chatgpt-conversation">conversation</label></span>
+                <span class="hps-chatgpt-option" title="Send a picture of the web page to the AI."><input type="checkbox" id="hps-chatgpt-include-screenshot" class="hps-chatgpt-include-screenshot"/><label for="hps-chatgpt-include-screenshot">screenshot</label></span>
+                <span class="hps-chatgpt-option" title="Let the model search the web (adds the web_search tool to the request)."><input type="checkbox" id="hps-chatgpt-web-search"/><label for="hps-chatgpt-web-search">search</label></span>
+                <span class="hps-chatgpt-option" title="Offer the code interpreter tool."><input type="checkbox" id="hps-chatgpt-code-interpreter"/><label for="hps-chatgpt-code-interpreter">code</label></span>
+                <span class="hps-chatgpt-option" title="Offer programmatic tool calling (needs code)."><input type="checkbox" id="hps-chatgpt-programmatic" disabled/><label for="hps-chatgpt-programmatic">programmatic</label></span>
                 </div>
-                <span id="clipped" class="hidden"
-                      title="The content had too many words - we replaced the middle with ... to avoid hitting ChatGPT limits.">(clipped)</span>
+                <div class="hps-chatgpt-selectors">
+                    <label for="hps-chatgpt-backend-selector" class="hps-chatgpt-label">Backend:</label>
+                    <select id="hps-chatgpt-backend-selector" class="hps-chatgpt-select hps-chatgpt-backend-selector"></select>
+                    <label for="hps-chatgpt-model-selector" class="hps-chatgpt-label">Model:</label>
+                    <select id="hps-chatgpt-model-selector" class="hps-chatgpt-select">
+                        <option value="chat-latest" selected>chat-latest</option>
+                    </select>
+                    <label for="hps-chatgpt-verbosity" class="hps-chatgpt-label">Verbosity:</label>
+                    <select id="hps-chatgpt-verbosity" class="hps-chatgpt-select" title="Verbosity of the answer; default leaves it to the model.">
+                        <option value="" selected>default</option>
+                        <option value="low">low</option>
+                        <option value="medium">medium</option>
+                        <option value="high">high</option>
+                    </select>
+                    <label for="hps-chatgpt-predefined-prompt" class="hps-chatgpt-label">Example:</label>
+                    <select id="hps-chatgpt-predefined-prompt" class="hps-chatgpt-select">
+                        <option value="">(select)</option>
+                    </select>
+                </div>
             </div>
-            <div class="hps-chatgpt-response" id="hpsChatGPTResponse">
-                <div class="hps-chatgpt-answer" id="hpsChatGPTAnswer">
+            <div><span id="hps-chatgpt-clipped" class="hidden"
+                      title="The content had too many words - we replaced the middle with ... to avoid hitting ChatGPT limits.">&#x26A0; clipped</span></div>
+            <div class="hps-chatgpt-response-box">
+            <button id="hps-chatgpt-copy-to-clipboard" class="hps-chatgpt-copy" onclick="window.hpsChatGPTBookmarklet.copyToClipboard()"
+                    title="Copy to clipboard" aria-label="Copy to clipboard">&#x1F4CB;&#xFE0E;</button>
+            <div class="hps-chatgpt-response" id="hps-chatgpt-response">
+                <div class="hps-chatgpt-answer" id="hps-chatgpt-answer">
                     One moment...
                 </div>
-                <div class="hps-chatgpt-transcript" id="hpsChatGPTTranscript">
+                <div class="hps-chatgpt-transcript" id="hps-chatgpt-transcript">
                 </div>
             </div>
+            </div>
             <div class="hps-chatgpt-controls">
-                <button id="hpsChatGPTCopyToClipboard" onclick="window.hpsChatGPTBookmarklet.copyToClipboard()"
-                        title="Copy to clipboard">&#x1F4CB;
-                </button>
-                <button id="hpsChatGPTClear" onclick="window.hpsChatGPTBookmarklet.newChat()"
+                <button id="hps-chatgpt-clear" onclick="window.hpsChatGPTBookmarklet.newChat()"
                         title="Clear the conversation and the input field" class="hidden">Clear</button>
-                <button id="hpsChatGPTCloseBottom" onclick="window.hpsChatGPTBookmarklet.hideDialog()"
-                        title="Hide the dialog">&#x2716;
+                <button id="hps-chatgpt-close-bottom" onclick="window.hpsChatGPTBookmarklet.hideDialog()"
+                        title="Hide the dialog" aria-label="Close">&#x2716;&#xFE0E;
                 </button>
-                <button id="hpsChatGPTHelp" onclick="window.hpsChatGPTBookmarklet.showHelp()"
-                        title="Show the help text">&#x1F4A1;
+                <button id="hps-chatgpt-help" onclick="window.hpsChatGPTBookmarklet.showHelp()"
+                        title="Show the help text" aria-label="Help">&#x1F4A1;&#xFE0E;
                 </button>
-                <button id="hpsChatGPTHistoryBack" onclick="window.hpsChatGPTBookmarklet.historyBack()"
-                        title="Back to previous turn">&lt;&#x23F3
+                <button id="hps-chatgpt-history-back" onclick="window.hpsChatGPTBookmarklet.historyBack()"
+                        title="Back to previous turn" aria-label="Back">&#x25C0;&#xFE0E;
                 </button>
-                <button id="hpsChatGPTHistoryForward" onclick="window.hpsChatGPTBookmarklet.historyForward()"
-                        title="Forward to next turn">&#x23F3&gt;
+                <button id="hps-chatgpt-history-forward" onclick="window.hpsChatGPTBookmarklet.historyForward()"
+                        title="Forward to next turn" aria-label="Forward">&#x25B6;&#xFE0E;
                 </button>
-                <button id="hpsChatGPTRecord"
-                        title="Dictate the query - keep pressed while you are speaking.">&#x1F3A4;
+                <button id="hps-chatgpt-record"
+                        title="Dictate the query - keep pressed while you are speaking." aria-label="Dictate">&#x1F3A4;&#xFE0E;
                 </button>
-                <button id="hpsChatGPTScreenshot" onclick="window.hpsChatGPTBookmarklet.showScreenshot()"
-                        title="Take a screenshot">&#x1F4F7;
+                <button id="hps-chatgpt-screenshot" onclick="window.hpsChatGPTBookmarklet.showScreenshot()"
+                        title="Take a screenshot" aria-label="Screenshot">&#x1F4F7;&#xFE0E;
                 </button>
-                <button id="hpsChatGPTConfig" onclick="window.hpsChatGPTBookmarklet.openConfigGenerator()"
-                        title="Configure ChatGPT Bookmarklet">&#x1F527;
+                <button id="hps-chatgpt-config" onclick="window.hpsChatGPTBookmarklet.openConfigGenerator()"
+                        title="Configure ChatGPT Bookmarklet" aria-label="Configure">&#x1F527;&#xFE0E;
                 </button>
             </div>
         </div>
     </div>
-    <div id="hpsChatGPTScreenshotOverlay" onclick="window.hpsChatGPTBookmarklet.hideScreenshotOverlay()" class="hidden">
-        <img id="hpsChatGPTOverlayImage" src="about:blank" alt="Screenshot that will be transmitted to ChatGPT"/>
+    <div id="hps-chatgpt-screenshot-overlay" onclick="window.hpsChatGPTBookmarklet.hideScreenshotOverlay()" class="hidden">
+        <img id="hps-chatgpt-overlay-image" src="about:blank" alt="Screenshot that will be transmitted to ChatGPT"/>
     </div>
 </div>
 </body>

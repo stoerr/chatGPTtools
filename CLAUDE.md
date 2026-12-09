@@ -11,7 +11,7 @@
 - **Lint**: No explicit linting tool found
 
 ## Code Style Guidelines
-- **Scripts**: Scripts should be documented with usage text extracted by bin/_makeusagetxt
+- **Scripts**: Scripts should be documented with usage text in `--help`; usage files are generated automatically by `bin/_makeusagetxt`
 - **Imports**: Place imports at the top of JS files, standard Node modules first
 - **JS Style**: Follow clean code conventions, use camelCase for variables, maintain readability
 - **Error Handling**: Provide descriptive error messages with exit codes
