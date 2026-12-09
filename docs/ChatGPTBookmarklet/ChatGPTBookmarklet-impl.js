@@ -61,10 +61,13 @@
                 this.predefinedPromptSelect.addEventListener('change', this.selectPrompt.bind(this));
                 this.questionField.addEventListener('change', this.resetPredefinedPrompt.bind(this));
                 this.conversationCheckbox.addEventListener('change', this.onConversationToggle.bind(this));
+                this.restoreCheckboxStates();
                 this.clearButton = document.getElementById('hpsChatGPTClear');
+                if (this.conversationCheckbox.checked) {
+                    this.onConversationToggle();
+                }
 
                 // Setup the search button behavior (moved from inline script)
-                this.setupSearchButton();
 
                 setTimeout(this.sidebyside.bind(this), 0);
 
@@ -76,31 +79,53 @@
             }
         },
 
-        /** The "Search" button toggles web search (the web_search tool) for requests; it is always visible. */
-        setupSearchButton: function () {
-            var btn = document.getElementById('hps-chatgpt-search-button');
-            if (!btn) return;
-            btn.setAttribute('aria-pressed', 'false');
-            btn.addEventListener('click', function () {
-                var on = btn.getAttribute('aria-pressed') !== 'true';
-                btn.setAttribute('aria-pressed', String(on));
-                btn.classList.toggle('hps-chatgpt-active', on);
-            });
-        },
-
         /** Reads the tool and verbosity controls into the options for sendChatGPTRequest. */
         getResponseOptions: function () {
             var checked = function (id) {
                 var el = document.getElementById(id);
-                return !!(el && (el.tagName === 'BUTTON' ? el.getAttribute('aria-pressed') === 'true' : el.checked));
+                return !!(el && el.checked);
             };
             var verbosity = document.getElementById('hps-chatgpt-verbosity');
             return {
-                webSearch: checked('hps-chatgpt-search-button'),
+                webSearch: checked('hps-chatgpt-web-search'),
                 codeInterpreter: checked('hps-chatgpt-code-interpreter'),
                 programmatic: checked('hps-chatgpt-programmatic'),
                 verbosity: verbosity ? verbosity.value : ''
             };
+        },
+
+        /** Checkboxes whose state is remembered in localStorage. "content" is not listed: it is always on at start. */
+        persistedCheckboxIds: [
+            'hpsChatGPTConversation', 'hpsChatGPTIncludeScreenshot',
+            'hps-chatgpt-web-search', 'hps-chatgpt-code-interpreter', 'hps-chatgpt-programmatic'
+        ],
+
+        /** Restores remembered checkbox states and saves each later change. */
+        restoreCheckboxStates: function () {
+            const that = this;
+            this.selectIncludePageContent.checked = true;
+            this.persistedCheckboxIds.forEach(function (id) {
+                const el = document.getElementById(id);
+                if (!el) {
+                    return;
+                }
+                const key = 'net.stoerr.ai.bookmarklet.' + id;
+                try {
+                    const saved = localStorage.getItem(key);
+                    if (saved !== null) {
+                        el.checked = saved === 'true';
+                    }
+                } catch (e) {
+                    // storage unavailable (e.g. privacy mode): keep the markup default
+                }
+                el.addEventListener('change', function () {
+                    try {
+                        localStorage.setItem(key, el.checked ? 'true' : 'false');
+                    } catch (e) {
+                        // storage unavailable: state just isn't remembered
+                    }
+                });
+            });
         },
 
         loadConfig: function () {
@@ -329,6 +354,9 @@
             await this.init();
             await this.loadModelList();
             this.showDialog();
+            if (this.selectIncludeScreenshot.checked) {
+                this.includeScreenshotChange(); // restored checkbox state: show the screenshot overlay
+            }
             // The field can't be focused while the dialog is hidden (display:none), so grab focus
             // now that it's visible. A small delay lets page scripts that steal focus settle first.
             setTimeout(() => this.questionField.focus(), 0);

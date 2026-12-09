@@ -38,23 +38,13 @@
                 <button id="hpsChatGPTSubmit" onclick="window.hpsChatGPTBookmarklet.submitQuestion()"
                         title="Submits the question to ChatGPT; pressing Enter also submits.">Submit
                 </button>
-                <span title="Send the webpage text content to the AI for processing.">
-                    <input type="checkbox" id="hpsChatGPTIncludePageContent" class="hps-chatgpt-include-page-content"
-                           checked="checked"/>
-                    <label for="hpsChatGPTIncludePageContent">content</label>
-                </span>
-                <span title="Keep the conversation history so the AI has context of earlier questions and answers.">
-                    <input type="checkbox" id="hpsChatGPTConversation" class="hps-chatgpt-conversation"/>
-                    <label for="hpsChatGPTConversation">conversation</label>
-                </span>
-                <span title="Send a picture of the web page to the AI.">
-                    <input type="checkbox" id="hpsChatGPTIncludeScreenshot" class="hps-chatgpt-include-screenshot"/>
-                    <label for="hpsChatGPTIncludeScreenshot">screenshot</label>
-                    <label for="hpsChatGPTPredefinedPrompt" class="hidden">Predefined prompts</label>
-                    <select id="hpsChatGPTPredefinedPrompt">
-                        <option value="">Prompt examples</option>
-                    </select>
-                </span>
+                <span class="hps-chatgpt-option" title="Send the webpage text content to the AI for processing."><input type="checkbox" id="hpsChatGPTIncludePageContent" class="hps-chatgpt-include-page-content"
+                           checked="checked"/><label for="hpsChatGPTIncludePageContent">content</label></span>
+                <span class="hps-chatgpt-option" title="Keep the conversation history so the AI has context of earlier questions and answers."><input type="checkbox" id="hpsChatGPTConversation" class="hps-chatgpt-conversation"/><label for="hpsChatGPTConversation">conversation</label></span>
+                <span class="hps-chatgpt-option" title="Send a picture of the web page to the AI."><input type="checkbox" id="hpsChatGPTIncludeScreenshot" class="hps-chatgpt-include-screenshot"/><label for="hpsChatGPTIncludeScreenshot">screenshot</label></span>
+                <span class="hps-chatgpt-option" title="Let the model search the web (adds the web_search tool to the request)."><input type="checkbox" id="hps-chatgpt-web-search"/><label for="hps-chatgpt-web-search">search</label></span>
+                <span class="hps-chatgpt-option" title="Offer the code interpreter tool."><input type="checkbox" id="hps-chatgpt-code-interpreter"/><label for="hps-chatgpt-code-interpreter">code</label></span>
+                <span class="hps-chatgpt-option" title="Offer programmatic tool calling (needs code)."><input type="checkbox" id="hps-chatgpt-programmatic"/><label for="hps-chatgpt-programmatic">programmatic</label></span>
                 <div class="hps-chatgpt-selectors">
                     <label for="hpsChatGPTBackendSelector">Backend:</label>
                     <select id="hpsChatGPTBackendSelector" class="hps-chatgpt-backend-selector"></select>
@@ -62,17 +52,18 @@
                     <select id="hps-chatgpt-model-selector">
                         <option value="chat-latest" selected>chat-latest</option>
                     </select>
-                    <button id="hps-chatgpt-search-button" type="button" aria-pressed="false" style="margin-left:6px;" title="Toggle web search (web_search tool) for requests.">Search</button>
-                    <label for="hps-chatgpt-code-interpreter" title="Offer the code interpreter tool."><input type="checkbox" id="hps-chatgpt-code-interpreter"> Code</label>
-                    <label for="hps-chatgpt-programmatic" title="Offer programmatic tool calling (needs Code)."><input type="checkbox" id="hps-chatgpt-programmatic"> Programmatic</label>
                     <label for="hps-chatgpt-verbosity">Verbosity:</label>
-                    <select id="hps-chatgpt-verbosity">
+                    <select id="hps-chatgpt-verbosity" title="Verbosity of the answer; default leaves it to the model.">
                         <option value="" selected>default</option>
                         <option value="low">low</option>
                         <option value="medium">medium</option>
                         <option value="high">high</option>
                     </select>
                 </div>
+                <label for="hpsChatGPTPredefinedPrompt">Example:</label>
+                <select id="hpsChatGPTPredefinedPrompt">
+                    <option value="">(select)</option>
+                </select>
                 <span id="clipped" class="hidden"
                       title="The content had too many words - we replaced the middle with ... to avoid hitting ChatGPT limits.">(clipped)</span>
             </div>
