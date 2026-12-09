@@ -25,14 +25,14 @@
                 this.savedSnapshot = null;  // {question, answer} baseline to detect changes on return
                 this.inputBaseline = null;  // input text as of the last AI request or last app-set value
 
-                this.selectIncludePageContent = document.getElementById('hpsChatGPTIncludePageContent');
-                this.selectIncludeScreenshot = document.getElementById('hpsChatGPTIncludeScreenshot');
+                this.selectIncludePageContent = document.getElementById('hps-chatgpt-include-page-content');
+                this.selectIncludeScreenshot = document.getElementById('hps-chatgpt-include-screenshot');
 
-                this.answerfield = document.getElementById('hpsChatGPTAnswer');
-                this.transcript = document.getElementById('hpsChatGPTTranscript');
-                this.conversationCheckbox = document.getElementById('hpsChatGPTConversation');
+                this.answerfield = document.getElementById('hps-chatgpt-answer');
+                this.transcript = document.getElementById('hps-chatgpt-transcript');
+                this.conversationCheckbox = document.getElementById('hps-chatgpt-conversation');
                 this.chatHistory = [];
-                this.questionField = document.getElementById('hpsChatGPTQuestion');
+                this.questionField = document.getElementById('hps-chatgpt-question');
                 this.getIncludedText(); // sets clipped to true if text was clipped
                 // set the focus on the textarea
                 this.questionField.focus();
@@ -43,26 +43,38 @@
                         that.submitQuestion();
                     }
                 });
+                // copy buttons inside rendered code blocks (event delegation: blocks are re-rendered)
+                document.querySelector('.hps-chatgpt-response-box').addEventListener('click', function (event) {
+                    const btn = event.target.closest && event.target.closest('.hps-chatgpt-code-copy');
+                    if (btn) {
+                        that.copyCode(btn);
+                    }
+                });
                 document.getElementById('hps-chatgpt-model-selector')
                     .addEventListener('change', this.getIncludedText.bind(this));
-                this.backendSelector = document.getElementById('hpsChatGPTBackendSelector');
+                this.backendSelector = document.getElementById('hps-chatgpt-backend-selector');
                 this.backendSelector.addEventListener('change', this.onBackendChanged.bind(this));
-                this.dictateButton = document.getElementById('hpsChatGPTRecord');
+                this.dictateButton = document.getElementById('hps-chatgpt-record');
                 this.dictateButton.addEventListener('mousedown', this.startDictation.bind(this));
                 this.dictateButton.addEventListener('mouseup', this.stopDictation.bind(this));
 
-                this.screenshotImage = document.getElementById('hpsChatGPTOverlayImage');
-                this.screenshotOverlay = document.getElementById('hpsChatGPTScreenshotOverlay');
+                this.screenshotImage = document.getElementById('hps-chatgpt-overlay-image');
+                this.screenshotOverlay = document.getElementById('hps-chatgpt-screenshot-overlay');
 
                 this.selectIncludeScreenshot
                     .addEventListener('change', this.includeScreenshotChange.bind(this));
-                this.predefinedPromptSelect = document.getElementById('hpsChatGPTPredefinedPrompt');
+                this.predefinedPromptSelect = document.getElementById('hps-chatgpt-predefined-prompt');
                 this.initPredefinedPrompts();
                 this.predefinedPromptSelect.addEventListener('change', this.selectPrompt.bind(this));
                 this.questionField.addEventListener('change', this.resetPredefinedPrompt.bind(this));
                 this.conversationCheckbox.addEventListener('change', this.onConversationToggle.bind(this));
                 this.restoreCheckboxStates();
-                this.clearButton = document.getElementById('hpsChatGPTClear');
+                this.codeCheckbox = document.getElementById('hps-chatgpt-code-interpreter');
+                this.programmaticCheckbox = document.getElementById('hps-chatgpt-programmatic');
+                this.codeCheckbox.addEventListener('change', this.syncProgrammatic.bind(this));
+                this.syncProgrammatic();
+                this.submitButton = document.getElementById('hps-chatgpt-submit');
+                this.clearButton = document.getElementById('hps-chatgpt-clear');
                 if (this.conversationCheckbox.checked) {
                     this.onConversationToggle();
                 }
@@ -76,6 +88,15 @@
                 this.setupBackendSelector();
 
                 this.initialized = true;
+            }
+        },
+
+        /** Programmatic tool calling needs code: enable its checkbox only while code is on. */
+        syncProgrammatic: function () {
+            const on = this.codeCheckbox.checked;
+            this.programmaticCheckbox.disabled = !on;
+            if (!on) {
+                this.programmaticCheckbox.checked = false;
             }
         },
 
@@ -96,7 +117,7 @@
 
         /** Checkboxes whose state is remembered in localStorage. "content" is not listed: it is always on at start. */
         persistedCheckboxIds: [
-            'hpsChatGPTConversation', 'hpsChatGPTIncludeScreenshot',
+            'hps-chatgpt-conversation', 'hps-chatgpt-include-screenshot',
             'hps-chatgpt-web-search', 'hps-chatgpt-code-interpreter', 'hps-chatgpt-programmatic'
         ],
 
@@ -404,12 +425,15 @@
                 return; // ignore double submissions while a request is in flight
             }
             this.chatBusy = true;
+            this.submitButton.disabled = true;
+            this.dialog.setAttribute('aria-busy', 'true');
             try {
                 if (chatMode) {
                     this.truncateHistoryToCurrent();
                     this.showChatThinking(question);
                 } else {
                     this.answerfield.innerText = 'Thinking...';
+                    this.answerfield.classList.add('hps-chatgpt-thinking');
                 }
                 const answer = await this.getAnswer(question, includePageContent, chatMode);
                 if (chatMode) {
@@ -433,6 +457,9 @@
                 }
             } finally {
                 this.chatBusy = false;
+                this.submitButton.disabled = false;
+                this.dialog.removeAttribute('aria-busy');
+                this.answerfield.classList.remove('hps-chatgpt-thinking');
             }
         },
 
@@ -463,11 +490,37 @@
         },
 
         setClipped(isClipped) {
-            const clippedIndicator = document.getElementById('clipped');
+            const clippedIndicator = document.getElementById("hps-chatgpt-clipped");
             if (isClipped) {
                 clippedIndicator.classList.remove('hidden');
             } else {
                 clippedIndicator.classList.add('hidden');
+            }
+        },
+
+        /** Copies the code of the block containing the given copy button and confirms on the button. */
+        copyCode: function (btn) {
+            const text = btn.parentNode.querySelector('code').textContent;
+            const done = function () {
+                btn.textContent = 'Copied';
+                setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done, function (err) {
+                    console.error('Unable to copy the code to clipboard:', err);
+                });
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                    done();
+                } catch (err) {
+                    console.error('Unable to copy the code to clipboard:', err);
+                }
+                document.body.removeChild(ta);
             }
         },
 
@@ -481,7 +534,10 @@
 
             try {
                 document.execCommand('copy');
-                alert('Answer copied to clipboard!');
+                const btn = document.getElementById('hps-chatgpt-copy-to-clipboard');
+                const old = btn.innerHTML;
+                btn.innerHTML = '&#x2714;&#xFE0E; Copied';
+                setTimeout(function () { btn.innerHTML = old; }, 1500);
             } catch (err) {
                 console.error('Unable to copy the answer to clipboard:', err);
             }
@@ -566,10 +622,10 @@
         toggleMaximize: function () {
             this.undoFraming();
             const dialogContainer = document.querySelector('.hpsChatGPTDialog-container');
-            const maximizeButton = document.getElementById('hpsChatGPTMaximize');
+            const maximizeButton = document.getElementById('hps-chatgpt-maximize');
             const isMaximized = dialogContainer.classList.toggle('hps-chatgpt-maximize-maximized');
             maximizeButton.innerHTML = isMaximized ? '&#xFF0D;' : '&#xFF0B;';
-            const dialog = document.getElementById('hpsChatGPTDialog');
+            const dialog = document.getElementById('hps-chatgpt-dialog');
             if (isMaximized) {
                 this.savedDragPosition = dialog.style.cssText;
                 dialog.style.cssText = '';
@@ -599,7 +655,7 @@
 
         /** Lets the page occupy 70% of the width at the left and the dialog the rest at the right. */
         sidebyside: function () {
-            if (document.getElementById('hpsChatGPTDialog-fullframe')) {
+            if (document.getElementById('hps-chatgpt-dialog-fullframe')) {
                 this.undoFraming();
                 this.toggleMaximize();
             } else {
@@ -611,13 +667,13 @@
         /** Introduce a frame to move document content to the right side out of the way of the dialog. */
         wrapIntoFullframe() {
             // don't do anything if we are already in sidebyside mode
-            if (document.getElementById('hpsChatGPTDialog-fullframe')) {
+            if (document.getElementById('hps-chatgpt-dialog-fullframe')) {
                 return;
             }
             const fullframe = document.createElement('div');
-            fullframe.id = 'hpsChatGPTDialog-fullframe';
+            fullframe.id = 'hps-chatgpt-dialog-fullframe';
             const origpage = document.createElement('div');
-            origpage.id = 'hpsChatGPTDialog-origpage';
+            origpage.id = 'hps-chatgpt-dialog-origpage';
             fullframe.appendChild(origpage);
             const body = document.body;
             while (body.firstChild) {
@@ -628,9 +684,9 @@
 
         /* Undo the effects of wrapIntoFullframe for sidebyside, if that was applied */
         undoFraming() {
-            const fullframe = document.getElementById('hpsChatGPTDialog-fullframe');
+            const fullframe = document.getElementById('hps-chatgpt-dialog-fullframe');
             if (fullframe) {
-                const origpage = document.getElementById('hpsChatGPTDialog-origpage');
+                const origpage = document.getElementById('hps-chatgpt-dialog-origpage');
                 // move all children of origpage back to body and then remove fullframe
                 while (origpage.firstChild) {
                     document.body.appendChild(origpage.firstChild);
@@ -640,7 +696,7 @@
         },
 
         makeDialogDraggable: function () {
-            var dialog = document.getElementById('hpsChatGPTDialog');
+            var dialog = document.getElementById('hps-chatgpt-dialog');
             var dragheader = document.getElementById('hps-chatgpt-dragheader');
             var pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
 
@@ -935,7 +991,7 @@
                 '<div class="hps-chatgpt-answer">' + this.markdownToHtml(question) + '</div></div>' +
                 '<div class="hps-chatgpt-turn hps-chatgpt-turn-assistant">' +
                 '<div class="hps-chatgpt-turn-label">AI:</div>' +
-                '<div class="hps-chatgpt-answer">Thinking...</div></div>';
+                '<div class="hps-chatgpt-answer hps-chatgpt-thinking">Thinking...</div></div>';
             this.transcript.appendChild(pending);
             this.scrollChatToEnd();
         },
@@ -985,7 +1041,7 @@
         },
 
         captureScreenshot(callback) {
-            const origpage = document.getElementById('hpsChatGPTDialog-origpage') || document.body;
+            const origpage = document.getElementById('hps-chatgpt-dialog-origpage') || document.body;
             const dlg = this.dialog;
             dlg.classList.add('hidden');
             html2canvas(origpage, {

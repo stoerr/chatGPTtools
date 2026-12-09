@@ -10,6 +10,27 @@
   display: none !important;
 }
 
+/* Design tokens (custom properties are unaffected by the resets above). #2563d6 gives >=4.5:1 with white text. */
+.hpsChatGPTDialog-container {
+    --hps-accent: #2563d6;
+    --hps-accent-hover: #1d4fb0;
+    --hps-border: #d9dde3;
+    --hps-surface: #f8f9fa;
+    --hps-text: #333333;
+    --hps-fs-s: 12px;
+    --hps-fs-m: medium;
+    --hps-fs-l: 18px;
+    --hps-fs-answer: larger;
+}
+
+/* Visibility helpers, scoped to the dialog so the host page's .hidden is untouched */
+.hpsChatGPTDialog-container .hidden,
+.hpsChatGPTDialog-container .hps-chatgpt-hidden,
+.hpsChatGPTDialog-container #hps-chatgpt-screenshot-overlay.hidden,
+.hpsChatGPTDialog-container #hps-chatgpt-clipped.hidden {
+    display: none !important;
+}
+
 .hps-chatgpt-dialog {
     position: fixed !important;
     top: 5% !important;
@@ -18,6 +39,7 @@
     z-index: 999999998 !important;
     box-sizing: border-box !important;
     font-family: Arial, sans-serif !important;
+    font-size: var(--hps-fs-m) !important;
     border-radius: 5px !important;
     box-shadow: 0 3px 9px rgba(0, 0, 0, 0.5) !important;
     background-color: #ffffff !important;
@@ -51,8 +73,13 @@
     left: 70% !important;
 }
 
-#hpsChatGPTDialog-origpage {
+#hps-chatgpt-dialog-origpage {
     max-width: 70% !important;
+}
+
+.hps-chatgpt-dialog button,
+.hps-chatgpt-dialog textarea {
+    font-family: inherit !important;
 }
 
 .hps-chatgpt-header-controls {
@@ -62,8 +89,9 @@
 .hps-chatgpt-header {
     display: flex !important;
     justify-content: space-between !important;
-    padding: 15px !important;
-    border-bottom: 1px solid #e5e5e5 !important;
+    align-items: center !important;
+    padding: 10px 15px !important;
+    border-bottom: 1px solid var(--hps-border) !important;
 }
 
 .hps-chatgpt-header h2 {
@@ -77,9 +105,20 @@
 }
 
 .hps-chatgpt-question {
-    resize: none !important;
+    resize: vertical !important;
     width: 100% !important;
+    box-sizing: border-box !important;
     margin-bottom: 10px !important;
+    padding: 8px !important;
+    border: 1px solid var(--hps-border) !important;
+    border-radius: 4px !important;
+    font-size: var(--hps-fs-m) !important;
+    background-color: #ffffff !important;
+    color: var(--hps-text) !important;
+    /* auto-grow with content where supported (Chromium); rows=5 stays the minimum */
+    field-sizing: content !important;
+    min-height: 7.5em !important;
+    max-height: 40vh !important;
 }
 
 .hps-chatgpt-controls {
@@ -93,99 +132,149 @@
     white-space: nowrap !important;
 }
 
-.hps-chatgpt-controls button,
 .hps-chatgpt-controls input[type="checkbox"] + label {
     margin-right: 10px !important;
-    color: #4c8bf5 !important;
-    font-size: 18px !important;
-    padding: 0 3px !important;
-    border: none !important;
-    border-radius: 5px !important;
-    background-color: transparent !important;
-    min-width: 32px !important;
-    min-height: 32px !important;
+    font-family: inherit !important;
+    font-size: var(--hps-fs-m) !important;
+    color: var(--hps-text) !important;
+    cursor: pointer !important;
     vertical-align: middle !important;
 }
 
-.hps-chatgpt-controls button:hover {
-    background-color: #4c8bf5 !important;
-    color: #ffffff !important;
-}
-
 .hps-chatgpt-response {
-    padding: 10px !important;
-    border: 1px solid #e5e5e5 !important;
+    padding: 10px 36px 10px 10px !important;
+    border: 1px solid var(--hps-border) !important;
     border-radius: 5px !important;
     min-height: 10px !important;
     margin-bottom: 10px !important;
-}
-
-.hps-chatgpt-dialog button {
-    border: none !important;
-    padding: 5px 5px !important;
-    border-radius: 5px !important;
-    font-size: 15px !important;
-    cursor: pointer !important;
-}
-
-.hps-chatgpt-dialog button:focus {
-    outline: none !important;
-    box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25) !important;
-}
-
-.hps-chatgpt-header-controls button {
-    border: none !important;
-    font-size: 18px !important;
-    cursor: pointer !important;
-    padding: 0 3px !important;
-}
-
-.hps-chatgpt-dialog {
-    background-color: #ffffff !important;
-    color: #333333 !important;
+    background-color: var(--hps-surface) !important;
 }
 
 .hps-chatgpt-header {
-    background-color: #4c8bf5 !important;
+    background-color: var(--hps-accent) !important;
     color: #ffffff !important;
 }
 
-.hps-chatgpt-header-controls button {
-    color: #ffffff !important;
-    background-color: transparent !important;
-}
-
-.hps-chatgpt-header-controls button:hover {
-    background-color: rgba(255, 255, 255, 0.2) !important;
-}
-
-.hps-chatgpt-controls button,
-.hps-chatgpt-controls input[type="checkbox"] + label {
-    color: #4c8bf5 !important;
-}
-
-.hps-chatgpt-controls button:hover {
-    background-color: #4c8bf5 !important;
-    color: #ffffff !important;
-}
-
-.hps-chatgpt-response {
-    background-color: #f8f9fa !important;
-}
-
+/* --- Buttons: base = filled primary; icon rows and header override --- */
 .hps-chatgpt-dialog button {
-    background-color: #4c8bf5 !important;
+    border: none !important;
+    padding: 5px 10px !important;
+    border-radius: 5px !important;
+    font-size: var(--hps-fs-m) !important;
+    cursor: pointer !important;
+    background-color: var(--hps-accent) !important;
     color: #ffffff !important;
 }
 
 .hps-chatgpt-dialog button:hover {
-    background-color: #3c7be0 !important;
+    background-color: var(--hps-accent-hover) !important;
+}
+
+.hps-chatgpt-dialog button:disabled {
+    opacity: 0.55 !important;
+    cursor: default !important;
+}
+
+.hps-chatgpt-dialog .hps-chatgpt-controls button {
+    margin-right: 6px !important;
+    vertical-align: middle !important;
+}
+
+/* secondary: icon buttons in the bottom row */
+.hps-chatgpt-dialog .hps-chatgpt-controls button:not(#hps-chatgpt-submit) {
+    min-width: 32px !important;
+    min-height: 32px !important;
+    padding: 0 3px !important;
+    font-size: var(--hps-fs-l) !important;
+    color: var(--hps-accent) !important;
+    background-color: transparent !important;
+}
+
+.hps-chatgpt-dialog .hps-chatgpt-controls button:not(#hps-chatgpt-submit):hover {
+    background-color: var(--hps-accent) !important;
     color: #ffffff !important;
 }
 
-.hps-chatgpt-answer {
-    overflow-y: auto !important;
-    max-height: calc(100vh - 300px) !important;
+/* header buttons: transparent on the blue bar, larger hit area */
+.hps-chatgpt-dialog .hps-chatgpt-header-controls button {
+    min-width: 30px !important;
+    min-height: 30px !important;
+    padding: 0 4px !important;
+    font-size: var(--hps-fs-l) !important;
+    color: #ffffff !important;
+    background-color: transparent !important;
+}
+
+.hps-chatgpt-dialog .hps-chatgpt-header-controls button:hover {
+    background-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+/* visible keyboard focus */
+.hps-chatgpt-dialog button:focus-visible,
+.hps-chatgpt-dialog select:focus-visible,
+.hps-chatgpt-dialog textarea:focus-visible,
+.hps-chatgpt-dialog input:focus-visible,
+.hps-chatgpt-config-content button:focus-visible,
+#hps-chatgpt-config-textarea:focus-visible {
+    outline: 2px solid #ffb703 !important;
+    outline-offset: 1px !important;
+}
+
+/* copy button in the corner of the response box */
+.hps-chatgpt-response-box {
+    position: relative !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    margin-bottom: 10px !important;
+}
+
+.hps-chatgpt-dialog .hps-chatgpt-response-box .hps-chatgpt-copy {
+    min-height: 28px !important;
+    padding: 0 6px !important;
+    color: var(--hps-accent) !important;
+    background-color: #ffffff !important;
+    border: 1px solid var(--hps-border) !important;
+    position: absolute !important;
+    top: 4px !important;
+    right: 20px !important;
+    z-index: 1 !important;
+    margin: 0 !important;
+}
+
+/* copy button inside code blocks: sticks to the top-right while the block scrolls */
+.hps-chatgpt-dialog .hps-chatgpt-answer pre .hps-chatgpt-code-copy {
+    float: right !important;
+    position: sticky !important;
+    top: 0 !important;
+    padding: 0 6px !important;
+    font-size: var(--hps-fs-s) !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+}
+
+/* (clipped) warning badge */
+#hps-chatgpt-clipped {
+    display: inline-block !important;
+    margin: 0 0 6px 0 !important;
+    padding: 1px 8px !important;
+    border-radius: 10px !important;
+    font-size: var(--hps-fs-s) !important;
+    background-color: #fff3cd !important;
+    color: #7a5b00 !important;
+    border: 1px solid #f0d98a !important;
+}
+
+/* loading state */
+@keyframes hps-chatgpt-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+.hps-chatgpt-thinking {
+    animation: hps-chatgpt-pulse 1.2s ease-in-out infinite !important;
+    font-style: italic !important;
 }
 
 /* --- Markdown rendered answer content --- */
@@ -227,7 +316,8 @@
     border: 1px solid #e5e5e5 !important;
     border-radius: 4px !important;
     padding: 8px !important;
-    overflow-x: auto !important;
+    overflow: auto !important;
+    max-height: 40vh !important;
 }
 
 .hps-chatgpt-answer pre code {
@@ -238,12 +328,12 @@
 }
 
 .hps-chatgpt-answer a {
-    color: #4c8bf5 !important;
+    color: var(--hps-accent) !important;
     text-decoration: underline !important;
 }
 
 .hps-chatgpt-answer blockquote {
-    border-left: 3px solid #4c8bf5 !important;
+    border-left: 3px solid var(--hps-accent) !important;
     margin: 6px 0 !important;
     padding: 2px 10px !important;
     background-color: #f4f7fd !important;
@@ -278,22 +368,25 @@
     background-color: #fafbfc !important;
 }
 
-.hpsChatGPTDialog-container .hps-chatgpt-hidden {
-    display: none !important;
+#hps-chatgpt-backend-selector,
+#hps-chatgpt-model-selector,
+#hps-chatgpt-predefined-prompt {
+    text-overflow: ellipsis !important;
 }
 
-#hps-chatgpt-model-selector {
-    width: 100px !important;
-    margin-left: 10px !important;
+/* All selects shrink (down to ~4 characters) so the selector row stays on one line */
+.hps-chatgpt-selectors .hps-chatgpt-select {
+    flex: 1 1 0 !important;
+    min-width: 4em !important;
+    max-width: 170px !important;
+    width: auto !important;
 }
 
-#hpsChatGPTBackendSelector {
-    width: 110px !important;
-    margin-right: 10px !important;
-}
-
-#hpsChatGPTPredefinedPrompt {
-    width: 100px !important;
+/* Model keeps its natural width */
+.hps-chatgpt-selectors #hps-chatgpt-model-selector {
+    flex: 0 0 auto !important;
+    min-width: auto !important;
+    max-width: none !important;
 }
 
 #hps-chatgpt-dragheader {
@@ -301,32 +394,28 @@
   user-select: none;
 }
 
-#hpsChatGPTScreenshotOverlay {
+#hps-chatgpt-screenshot-overlay {
     position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
     width: 100% !important;
     height: 100% !important;
     z-index: 999999999 !important;
+    background-color: rgba(0, 0, 0, 0.6) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
 }
 
-#hpsChatGPTScreenshotOverlay.hidden {
-    display: none !important;
-}
-
-#hpsChatGPTOverlayImage {
-    top: 5% !important;
-    left: 5% !important;
-    width: 90% !important;
-    height: 90% !important;
+#hps-chatgpt-overlay-image {
+    max-width: 90% !important;
+    max-height: 90% !important;
     box-sizing: border-box !important;
-    border: 1px solid #e5e5e5 !important;
+    border: 1px solid var(--hps-border) !important;
     box-shadow: 0 3px 9px rgba(0, 0, 0, 0.5) !important;
     background-color: #ffffff !important;
     cursor: pointer !important;
     object-fit: contain !important;
-}
-
-#hpsChatGPTOverlayImage:hover {
-    cursor: pointer !important;
 }
 
 /* --- Configuration Dialog Modal --- */
@@ -369,7 +458,7 @@
     margin-top: 0 !important;
     margin-bottom: 8px !important;
     font-size: 20px !important;
-    color: #4c8bf5 !important;
+    color: var(--hps-accent) !important;
 }
 
 .hps-chatgpt-config-content p {
@@ -378,7 +467,7 @@
     color: #444 !important;
 }
 
-#hpsChatGPTConfigTextarea {
+#hps-chatgpt-config-textarea {
     font-family: monospace !important;
     font-size: 14px !important;
     border: 1px solid #e5e5e5 !important;
@@ -400,25 +489,20 @@
     font-size: 14px !important;
     border-radius: 4px !important;
     border: none !important;
-    background: #4c8bf5 !important;
+    background: var(--hps-accent) !important;
     color: #fff !important;
     cursor: pointer !important;
     transition: background 0.2s !important;
 }
 
 .hps-chatgpt-config-content button:hover {
-    background: #3c7be0 !important;
+    background: var(--hps-accent-hover) !important;
 }
 
-#hpsChatGPTConfigStatus {
+#hps-chatgpt-config-status {
     font-size: 13px !important;
     color: #d32f2f !important;
     vertical-align: middle !important;
-}
-
-/* Hide elements with .hidden class */
-.hidden {
-    display: none !important;
 }
 
 /* --- Conversation / transcript view --- */
@@ -440,21 +524,28 @@
 }
 
 .hps-chatgpt-turn {
-    margin-bottom: 12px !important;
-    padding-bottom: 8px !important;
-    border-bottom: 1px solid #e5e5e5 !important;
+    margin-bottom: 10px !important;
+    padding: 6px 8px !important;
+    border-radius: 5px !important;
 }
 
-.hps-chatgpt-turn-user .hps-chatgpt-turn-label,
-.hps-chatgpt-turn-assistant .hps-chatgpt-turn-label {
-    font-size: 12px !important;
+.hps-chatgpt-turn-user {
+    background-color: #eef3fd !important;
+    border-left: 3px solid var(--hps-accent) !important;
+}
+
+.hps-chatgpt-turn-assistant {
+    border-left: 3px solid transparent !important;
+}
+
+.hps-chatgpt-turn-label {
+    font-size: var(--hps-fs-s) !important;
     font-weight: bold !important;
     margin-bottom: 2px !important;
-    color: #4c8bf5 !important;
+    color: var(--hps-accent) !important;
 }
 
 .hps-chatgpt-turn-user .hps-chatgpt-turn-label { color: #8a6d3b !important; }
-.hps-chatgpt-turn-assistant .hps-chatgpt-turn-label { color: #4c8bf5 !important; }
 
 /* Reuse markdown answer styles within transcript turns */
 .hps-chatgpt-turn .hps-chatgpt-answer {
@@ -472,34 +563,37 @@
 }
 
 /* The labeled "Clear" control is text, not an icon — keep it readable but compact. */
-#hpsChatGPTClear {
-    font-size: 13px !important;
+.hps-chatgpt-dialog .hps-chatgpt-controls #hps-chatgpt-clear {
+    font-size: var(--hps-fs-m) !important;
     min-width: 0 !important;
     min-height: 0 !important;
     padding: 2px 6px !important;
-    border: 1px solid #4c8bf5 !important;
+    border: 1px solid var(--hps-accent) !important;
     border-radius: 4px !important;
     vertical-align: middle !important;
 }
 
-/* Styling for backend and model selectors */
+/* Backend, model, verbosity and example selectors: one row of label/select pairs */
 .hps-chatgpt-selectors {
-    display: inline-flex !important;
+    display: flex !important;
+    flex: 1 1 100% !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
     gap: 5px !important;
-    margin: 0 !important;
+    margin: 0.4em 0 0 0 !important;
+    min-width: 0 !important;
 }
 
-.hps-chatgpt-selectors label {
+.hps-chatgpt-label {
     font-size: 12px !important;
     font-weight: bold !important;
     margin: 0 !important;
 }
 
-.hps-chatgpt-backend-selector, #hps-chatgpt-model-selector {
+.hps-chatgpt-select {
     padding: 2px 4px !important;
     font-size: 12px !important;
-    border: 1px solid #ccc !important;
+    border: 1px solid var(--hps-border) !important;
     border-radius: 3px !important;
     background-color: white !important;
     color: #333 !important;
@@ -509,14 +603,18 @@
     display: none !important;
 }
 
-/* Hide the backend label when backend selector is hidden */
-.hps-chatgpt-backend-selector-hidden + label[for="hpsChatGPTBackendSelector"] {
+/* When backend selector is hidden, hide the backend label too */
+.hps-chatgpt-selectors:has(.hps-chatgpt-backend-selector-hidden) label[for="hps-chatgpt-backend-selector"] {
     display: none !important;
 }
 
-/* When backend selector is hidden, hide the backend label too */
-.hps-chatgpt-selectors:has(.hps-chatgpt-backend-selector-hidden) label[for="hpsChatGPTBackendSelector"] {
-    display: none !important;
+@media (max-width: 600px) {
+    .hps-chatgpt-dialog {
+        width: 96% !important;
+        left: 2% !important;
+        top: 2% !important;
+        max-height: 96vh !important;
+    }
 }
 
 @media (max-width: 480px) {
@@ -525,7 +623,7 @@
         min-width: 0 !important;
         padding: 12px 4vw 8px 4vw !important;
     }
-    #hpsChatGPTConfigTextarea {
+    #hps-chatgpt-config-textarea {
         font-size: 12px !important;
     }
 }
@@ -551,18 +649,19 @@
 }
 
 /* Keep the question and controls fixed; let only the answer/transcript scroll. */
-#hpsChatGPTQuestion,
-.hps-chatgpt-controls,
-.hps-chatgpt-selectors {
+#hps-chatgpt-question,
+.hps-chatgpt-controls {
     flex: 0 0 auto !important;
 }
 
 .hps-chatgpt-response {
+    font-size: var(--hps-fs-answer) !important;
     flex: 1 1 auto !important;
     min-height: 0 !important;
     overflow-y: auto !important;
     display: flex !important;
     flex-direction: column !important;
+    margin-bottom: 0 !important;
 }
 
 /* Remove the old fixed 100vh-based cap so the flex column decides the height.
