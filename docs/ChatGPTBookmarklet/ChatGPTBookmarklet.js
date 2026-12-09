@@ -9,7 +9,7 @@
      * so browsers that aggressively cache these runtime-fetched resources pick up the new version
      * instead of serving a stale copy (which made the "conversation" toggle appear to do nothing).
      */
-    const CACHE_BUST = 'v20261121g';
+    const CACHE_BUST = 'v20261209a';
 
     that.init = async function (basePath, apikey, callbackWhenHTMLLoaded, config) {
         try {

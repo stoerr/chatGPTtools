@@ -23,6 +23,7 @@
                 this.historyIndex = -1;
                 this.savedHistory = null;   // conversation turns preserved when leaving chat mode
                 this.savedSnapshot = null;  // {question, answer} baseline to detect changes on return
+                this.inputBaseline = null;  // input text as of the last AI request or last app-set value
 
                 this.selectIncludePageContent = document.getElementById('hpsChatGPTIncludePageContent');
                 this.selectIncludeScreenshot = document.getElementById('hpsChatGPTIncludeScreenshot');
@@ -391,8 +392,10 @@
                 const answer = await this.getAnswer(question, includePageContent, chatMode);
                 if (chatMode) {
                     this.appendChatAnswer(answer);
-                    // In conversation mode clear the input so the next question is a fresh follow-up.
-                    this.questionField.value = '';
+                    // In conversation mode clear the input for the next follow-up, unless the user edited it during the request.
+                    if (this.isInputUnmodified()) {
+                        this.questionField.value = '';
+                    }
                 } else {
                     this.setAnswer(answer);
                     this.saveToHistory();
@@ -475,6 +478,7 @@
         },
 
         getAnswer: async function (question, includePageContent, chatMode) {
+            this.inputBaseline = question;
             const content = includePageContent ? this.getIncludedText().trim() : '';
             const selectedModel = document.getElementById('hps-chatgpt-model-selector').value;
             if (chatMode) {
@@ -675,6 +679,7 @@
                 return;
             }
             this.questionField.value = state.question;
+            this.inputBaseline = state.question;
             if (this.isChatMode()) {
                 this.lastAnswer = state.answer;
                 this.renderChatTranscript(index);
@@ -723,6 +728,12 @@
             } else {
                 this.exitConversation();
             }
+        },
+
+        /** True if the input still equals the text as of the last AI request (or last app-set value),
+         *  i.e. the user has not typed anything new since then. */
+        isInputUnmodified: function () {
+            return this.questionField.value === (this.inputBaseline || '');
         },
 
         /** The current single-mode question text, or '' if none. */
@@ -829,7 +840,9 @@
                 // conversation was off (an edited prompt). Start a fresh conversation whose turn 1
                 // is the current single-mode Q/A, so an edited prompt is captured as the first user
                 // message rather than being dropped or left in the input field.
-                const q = this.currentQuestion();
+                // The turn uses the question that was last sent (the one the shown answer belongs to);
+                // an unsent edit stays in the input field.
+                const q = this.inputBaseline || '';
                 const a = this.currentAnswer();
                 this.history = [{question: q, answer: a}];
                 if (q.trim() === '' && a.trim() === '') {
@@ -840,8 +853,11 @@
                 this.savedHistory = null;
                 this.savedSnapshot = null;
             }
-            // The prompt now lives in the transcript; keep the input field empty for the next follow-up.
-            this.questionField.value = '';
+            // The sent prompt now lives in the transcript; clear the input for the next follow-up unless
+            // the user typed something new since the last request.
+            if (this.isInputUnmodified()) {
+                this.questionField.value = '';
+            }
             this.renderChatTranscript();
         },
 
@@ -850,6 +866,7 @@
             const userText = this.history.map(function (t) { return (t.question || ''); }).join('\n\n');
             const answerText = this.history.map(function (t) { return (t.answer || ''); }).join('\n\n');
             this.questionField.value = userText;
+            this.inputBaseline = userText;
             this.setAnswer(answerText);
             // baseline for change detection is the just-concatenated values, so an untouched return stays "unchanged"
             this.savedSnapshot = {question: this.questionField.value, answer: this.currentAnswer()};
@@ -937,6 +954,7 @@
             this.transcript.innerHTML = '';
             this.answerfield.innerText = '';
             this.questionField.value = '';
+            this.inputBaseline = null;
             this.questionField.focus();
         },
 
