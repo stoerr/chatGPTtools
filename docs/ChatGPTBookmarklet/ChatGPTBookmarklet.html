@@ -60,9 +60,18 @@
                     <select id="hpsChatGPTBackendSelector" class="hps-chatgpt-backend-selector"></select>
                     <label for="hps-chatgpt-model-selector">Model:</label>
                     <select id="hps-chatgpt-model-selector">
-                        <option value="gpt-6.2-sol" selected>gpt-6.2-sol</option>
+                        <option value="chat-latest" selected>chat-latest</option>
                     </select>
-                    <button id="hps-chatgpt-search-button" style="display:none; margin-left:6px;" title="Use gpt-5-search-api that can do internet searches.">Search</button>
+                    <button id="hps-chatgpt-search-button" type="button" aria-pressed="false" style="margin-left:6px;" title="Toggle web search (web_search tool) for requests.">Search</button>
+                    <label for="hps-chatgpt-code-interpreter" title="Offer the code interpreter tool."><input type="checkbox" id="hps-chatgpt-code-interpreter"> Code</label>
+                    <label for="hps-chatgpt-programmatic" title="Offer programmatic tool calling (needs Code)."><input type="checkbox" id="hps-chatgpt-programmatic"> Programmatic</label>
+                    <label for="hps-chatgpt-verbosity">Verbosity:</label>
+                    <select id="hps-chatgpt-verbosity">
+                        <option value="" selected>default</option>
+                        <option value="low">low</option>
+                        <option value="medium">medium</option>
+                        <option value="high">high</option>
+                    </select>
                 </div>
                 <span id="clipped" class="hidden"
                       title="The content had too many words - we replaced the middle with ... to avoid hitting ChatGPT limits.">(clipped)</span>

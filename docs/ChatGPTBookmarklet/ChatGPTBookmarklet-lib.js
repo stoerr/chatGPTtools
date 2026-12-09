@@ -289,18 +289,22 @@
         markdownToHtml: markdownToHtml,
 
         /**
-         * Sends a chat request to the OpenAI ChatGPT API and retrieves the response.
+         * Sends a request to the OpenAI Responses API (POST {baseUrl}/responses) and returns the answer text.
          *
-         * The method will automatically retry the request up to 3 times if the API rate limit has been exceeded,
-         * waiting the required amount of time as specified in the API response.
+         * The request is stateless (store: false). When the model runs a program (programmatic tool calling),
+         * the response output is replayed in order until a final message item arrives. This bookmarklet has no
+         * client-side functions, so a returned function_call is reported as an error.
          *
-         * @param {Object[]} messages - The array of message objects to be sent to the ChatGPT API. Each object should have 'role' and 'content' properties.
-         * @param {string} selectedModel - The name of the model to use for the request.
-         * @param {number} maxTokens - The maximum number of tokens to generate.
-         * @returns {Promise<string>} A promise that resolves to the content of the response message from the API.
+         * Retries up to 3 times on HTTP 429, waiting the time given in the API response.
+         *
+         * @param {Object[]} messages - Messages with 'role' and 'content' (string, or array of {type:'text'|'image_url'} parts).
+         * @param {string} selectedModel - The model to use.
+         * @param {number} maxTokens - Maximum output tokens (max_output_tokens).
+         * @param {Object} options - {webSearch, codeInterpreter, programmatic: boolean; verbosity: 'low'|'medium'|'high'|''}.
+         * @returns {Promise<string>} A promise that resolves to the text of the final assistant message.
          * @throws Will throw an error if the API limit is exceeded without a specified retry time or if there is a problem fetching data from the API.
          */
-        sendChatGPTRequest: async function (messages, selectedModel = 'gpt-5-mini', maxTokens = 500) {
+        sendChatGPTRequest: async function (messages, selectedModel = 'chat-latest', maxTokens = 500, options = {}) {
             // Use backend config if available
             const backend = window.hpsChatGPTBookmarklet && window.hpsChatGPTBookmarklet.getSelectedBackend
                 ? window.hpsChatGPTBookmarklet.getSelectedBackend()
@@ -314,45 +318,127 @@
             if (backend.headers) {
                 backend.headers.forEach(h => headers[h.name] = h.value);
             }
-            const url = backend.baseUrl + "/chat/completions";
-            const requestOptions = {
-                method: 'POST',
-                headers: headers,
-                body: JSON.stringify({
-                    model: selectedModel,
-                    messages: messages,
-                    max_completion_tokens: maxTokens,
-                }),
-            };
+            const url = backend.baseUrl + "/responses";
+            const { instructions, input } = this.toResponsesInput(messages);
+            const tools = this.buildResponseTools(options);
+            const conversation = input;
 
+            for (let turn = 0; turn < 10; turn++) {
+                const body = {
+                    model: selectedModel,
+                    input: conversation,
+                    store: false,
+                    truncation: 'auto',
+                    max_output_tokens: maxTokens,
+                };
+                if (instructions) body.instructions = instructions;
+                if (tools.length) body.tools = tools;
+                if (options.verbosity) body.text = { verbosity: options.verbosity };
+                if (this.isReasoningModel(selectedModel)) body.reasoning = { summary: 'concise' };
+
+                const data = await this.postWithRetry(url, { method: 'POST', headers: headers, body: JSON.stringify(body) });
+                const output = data.output || [];
+                const call = output.find(item => item.type === 'function_call');
+                if (call) {
+                    throw new Error('ChatGPT requested the function "' + call.name + '", which this bookmarklet does not provide.');
+                }
+                if (output.some(item => item.type === 'message')) {
+                    return this.extractResponseText(data);
+                }
+                if (data.status !== 'completed') {
+                    throw new Error('ChatGPT response incomplete: ' + ((data.incomplete_details && data.incomplete_details.reason) || data.status));
+                }
+                // Program turn without a final message: replay all output items in order and continue.
+                conversation.push(...output);
+            }
+            throw new Error('ChatGPT response has no final message after 10 turns.');
+        },
+
+        /** POST a JSON request, retrying on HTTP 429 as directed by the API response. Returns the parsed JSON body. */
+        postWithRetry: async function (url, requestOptions) {
             let retries = 0;
             let response;
-
-            while (retries < 3) {
+            while (true) {
                 response = await fetch(url, requestOptions);
-
-                if (response.status === 429) {
-                    const retryAfterText = await response.text();
-                    const retryAfterMatch = retryAfterText.match(/Please try again in (\d+)s\./);
-                    if (retryAfterMatch) {
-                        const retryAfter = parseInt(retryAfterMatch[1], 10);
-                        await new Promise(resolve => setTimeout(resolve, (retryAfter + 1) * 1000));
-                        retries++;
-                    } else {
-                        throw new Error('API limit exceeded, but retry time not found in ' + retryAfterText);
-                    }
-                } else {
-                    break;
+                if (response.status !== 429) break;
+                const retryAfterText = await response.text();
+                const retryAfterMatch = retryAfterText.match(/Please try again in (\d+)s\./);
+                if (!retryAfterMatch) {
+                    throw new Error('API limit exceeded, but retry time not found in ' + retryAfterText);
                 }
+                if (retries >= 2) {
+                    throw new Error('Problem fetching data from ChatGPT API: 429 ' + response.statusText + ' ' + retryAfterText, {cause: retryAfterText});
+                }
+                await new Promise(resolve => setTimeout(resolve, (parseInt(retryAfterMatch[1], 10) + 1) * 1000));
+                retries++;
             }
-
-            if (response.ok) {
-                const data = await response.json();
-                return data.choices[0].message.content;
-            } else {
-                let responseText = await response.text();
+            if (!response.ok) {
+                const responseText = await response.text();
                 throw new Error('Problem fetching data from ChatGPT API: ' + response.status + ' ' + response.statusText + ' ' + responseText, {cause: responseText});
             }
+            return response.json();
+        },
+
+        /** Converts chat messages to Responses API input. System messages become instructions. */
+        toResponsesInput: function (messages) {
+            const instructions = [];
+            const input = [];
+            const textOf = content => typeof content === 'string'
+                ? content
+                : content.filter(part => part.type === 'text').map(part => part.text).join('\n');
+            messages.forEach(message => {
+                if (message.role === 'system') {
+                    instructions.push(textOf(message.content));
+                } else if (typeof message.content === 'string' || message.role === 'assistant') {
+                    input.push({ role: message.role, content: textOf(message.content) });
+                } else {
+                    input.push({
+                        role: message.role,
+                        content: message.content.map(part => part.type === 'image_url'
+                            ? { type: 'input_image', image_url: part.image_url.url, detail: 'auto' }
+                            : { type: 'input_text', text: part.text })
+                    });
+                }
+            });
+            return { instructions: instructions.join('\n\n'), input: input };
+        },
+
+        /**
+         * Hosted tools for the request. Programmatic tool calling needs an eligible tool; here that is the
+         * code interpreter, so the programmatic tool is only added together with it.
+         */
+        buildResponseTools: function (options = {}) {
+            const tools = [];
+            if (options.webSearch) tools.push({ type: 'web_search' });
+            if (options.codeInterpreter) {
+                const tool = { type: 'code_interpreter', container: { type: 'auto' } };
+                if (options.programmatic) {
+                    tool.allowed_callers = ['direct', 'programmatic'];
+                    tools.push(tool, { type: 'programmatic_tool_calling' });
+                } else {
+                    tools.push(tool);
+                }
+            }
+            return tools;
+        },
+
+        /** Reasoning models (o-series, gpt-5 and later, not chat variants) accept the reasoning summary option. */
+        isReasoningModel: function (model) {
+            return /^(o[0-9]|gpt-[5-9])/.test(model) && !/chat/.test(model);
+        },
+
+        /** Concatenates the output_text parts of the final message; falls back to refusal text. */
+        extractResponseText: function (data) {
+            const texts = [];
+            const refusals = [];
+            (data.output || []).forEach(item => {
+                if (item.type !== 'message') return;
+                (item.content || []).forEach(part => {
+                    if (part.type === 'output_text') texts.push(part.text);
+                    else if (part.type === 'refusal') refusals.push(part.refusal);
+                });
+            });
+            return texts.join('') || refusals.join('');
         },
 
         /**
@@ -372,7 +458,7 @@
          * @returns {Promise<string>} A promise that resolves to the content of the response message from the API.
          * @throws Will throw an error if the API limit is exceeded without a specified retry time or if there is a problem fetching data from the API.
          */
-        sendChatGPTRequestWithClipping(messages, isClippedCallback, selectedModel = 'gpt-5-mini', maxTokens = 5000) {
+        sendChatGPTRequestWithClipping(messages, isClippedCallback, selectedModel = 'chat-latest', maxTokens = 5000, options = {}) {
             const messageLengths = messages.map(message => message.content.length);
             const longestMessageIndex = messageLengths.indexOf(Math.max(...messageLengths));
             const longestMessage = messages[longestMessageIndex];
@@ -381,7 +467,7 @@
 
             const sendRequest = async () => {
                 try {
-                    return await this.sendChatGPTRequest(messages, selectedModel, maxTokens);
+                    return await this.sendChatGPTRequest(messages, selectedModel, maxTokens, options);
                 } catch (e) {
                     if (e.cause && e.cause.includes && e.cause.includes('Please reduce the length') &&
                         e.cause.includes('maximum context length') && numberOfTriesLeft > 0) {

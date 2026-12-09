@@ -281,6 +281,11 @@
     margin-left: 10px !important;
 }
 
+#hps-chatgpt-search-button.hps-chatgpt-active {
+    font-weight: bold !important;
+    text-decoration: underline !important;
+}
+
 /* Make the search button small and match the model select control */
 #hps-chatgpt-search-button {
     display: inline-block !important;

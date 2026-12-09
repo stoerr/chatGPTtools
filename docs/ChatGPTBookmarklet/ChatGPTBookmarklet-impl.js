@@ -76,37 +76,31 @@
             }
         },
 
-        /** Show/hide the "Search" button if the model gpt-5-search-api is available and set it when clicked */
+        /** The "Search" button toggles web search (the web_search tool) for requests; it is always visible. */
         setupSearchButton: function () {
             var btn = document.getElementById('hps-chatgpt-search-button');
-            var sel = document.getElementById('hps-chatgpt-model-selector');
-            if (!btn || !sel) return;
-
-            function updateVisibility() {
-                var exists = Array.prototype.slice.call(sel.options).some(function (o) {
-                    return o.value === 'gpt-5-search-api';
-                });
-                btn.style.display = exists ? '' : 'none';
-            }
-
-            // Initial check
-            updateVisibility();
-
-            // Observe dynamic changes to the select options (in case models are populated later)
-            try {
-                var mo = new MutationObserver(updateVisibility);
-                mo.observe(sel, { childList: true, subtree: true });
-            } catch (e) { /* ignore if MutationObserver not available */ }
-
+            if (!btn) return;
+            btn.setAttribute('aria-pressed', 'false');
             btn.addEventListener('click', function () {
-                var exists = Array.prototype.slice.call(sel.options).some(function (o) { return o.value === 'gpt-5-search-api'; });
-                if (!exists) return;
-                sel.value = 'gpt-5-search-api';
-                // dispatch change event so any listeners react
-                var ev;
-                try { ev = new Event('change', { bubbles: true }); } catch (e) { ev = document.createEvent('HTMLEvents'); ev.initEvent('change', true, false); }
-                sel.dispatchEvent(ev);
+                var on = btn.getAttribute('aria-pressed') !== 'true';
+                btn.setAttribute('aria-pressed', String(on));
+                btn.classList.toggle('hps-chatgpt-active', on);
             });
+        },
+
+        /** Reads the tool and verbosity controls into the options for sendChatGPTRequest. */
+        getResponseOptions: function () {
+            var checked = function (id) {
+                var el = document.getElementById(id);
+                return !!(el && (el.tagName === 'BUTTON' ? el.getAttribute('aria-pressed') === 'true' : el.checked));
+            };
+            var verbosity = document.getElementById('hps-chatgpt-verbosity');
+            return {
+                webSearch: checked('hps-chatgpt-search-button'),
+                codeInterpreter: checked('hps-chatgpt-code-interpreter'),
+                programmatic: checked('hps-chatgpt-programmatic'),
+                verbosity: verbosity ? verbosity.value : ''
+            };
         },
 
         loadConfig: function () {
@@ -247,8 +241,8 @@
                 const result = await response.json();
                 const currentSelection = backend.defaultModel || select.value;
                 select.innerHTML = "";
-                // Filter models: include if model id starts with "gpt-" or matches /^o[0-9]/; exclude ones with date patterns like -202[09]-
-                const modelIncludeRegex =  new RegExp(this.config.modelIncludeRegex || '^(gpt-.*|o[0-9]-.*|.*claude.*|.*-smart)$');
+                // Filter models: include if model id starts with "gpt-", matches /^o[0-9]/ or contains "chat-latest"; exclude ones with date patterns like -202[09]-
+                const modelIncludeRegex =  new RegExp(this.config.modelIncludeRegex || '^(gpt-.*|o[0-9].*|.*chat-latest.*|.*claude.*|.*-smart)$');
                 const filteredModels = (result.data || []).filter(model =>
                     ((model.id && modelIncludeRegex.test(model.id)) &&
                         !/-202[0-9]-/.test(model.id) &&
@@ -506,7 +500,7 @@
                 this.chatHistory.push({role: 'user', content: promptmsg});
             }
             console.log('sent messages: ', this.chatHistory);
-            const answer = await this.sendChatGPTRequestWithClipping(this.chatHistory, this.setClipped.bind(this), model);
+            const answer = await this.sendChatGPTRequestWithClipping(this.chatHistory, this.setClipped.bind(this), model, undefined, this.getResponseOptions());
             this.chatHistory.push({role: 'assistant', content: answer});
             return answer;
         },
@@ -538,7 +532,7 @@
                 promptmsg.push({type: 'image_url', image_url: {url: screenshot}});
             }
             console.log('sent messages: ', messages);
-            return this.sendChatGPTRequestWithClipping(messages, this.setClipped.bind(this), model);
+            return this.sendChatGPTRequestWithClipping(messages, this.setClipped.bind(this), model, undefined, this.getResponseOptions());
         },
 
         toggleMaximize: function () {
