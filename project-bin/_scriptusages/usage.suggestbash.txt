@@ -34,6 +34,7 @@ System Message Options:
   -sl key         Add a [s]ystem message from the ChatGPT prompt [l]ibrary using the given key with chatgptpromptlib
 
 Conversation Options: (only 1 turn per call chatgptresponses except with -cr/ca; the conversation state is kept in a file)
+  All conversation options imply -mc unless an explicit model option is used.
   -cf convfile    Use the given file to keep a [c]onversation state [f]ile. Either creates this file or updates it after the answer is received.
   -cn             Starts a new stored [c]onversation: a [n]ew file in directory $HOME/.chatgpt.js/conversations is created and used as conversation state.
   -cc             [C]onversation [c]ontinue for the last conversation: the last file in directory $HOME/.chatgpt.js/conversations is used as conversation state.
@@ -45,6 +46,7 @@ Conversation Options: (only 1 turn per call chatgptresponses except with -cr/ca;
 
 Request Settings etc.:
   -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or gpt-6.2-sol)
+  -mc             Use the default [c]hat model ("chat-latest")
   -mh             Use the [m]odel with - at the time of updating this script - [h]ighest general intelligence ("gpt-6.2-astra" overridden with environment variable OPENAI_API_HIGHMODEL)
   -md             Use the [m]odel with - at the time of updating this script - best [d]eliberation ("gpt-6.1-sol" overridden with environment variable OPENAI_API_THINKINGMODEL , -o reasoning.effort=high)
   -mf             Use the [m]odel with - at the time of updating this script - [f]astest and cheapest ("gpt-6-luna" overridden with environment variable OPENAI_API_FASTMODEL)
@@ -96,9 +98,6 @@ Tooling options:
   -gi [file] [image model] OpenAI hosted [g]en[ i]mage tool - have the model create images. Generated image(s) are saved to
                   file (default chatgpt-image-<timestamp>.png; multiple images get an index suffix like <file>-2.png). Optional
                   image model (default gpt-image-2.5-flare), e.g. -gi otter.png gpt-image-2.5-sunburst.
-  -store val      Set the [store] parameter (true/false) of the OpenAI Responses API. Default false (sessionless with
-                  zero retention; then reasoning items are returned with encrypted_content). Use -store true to persist
-                  the conversation server-side.
 
 Help Options:
   -h, --help, -?  Show this [h]elp message

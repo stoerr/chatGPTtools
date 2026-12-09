@@ -73,6 +73,7 @@
                 this.codeCheckbox = document.getElementById('hps-chatgpt-code-interpreter');
                 this.programmaticCheckbox = document.getElementById('hps-chatgpt-programmatic');
                 this.codeCheckbox.addEventListener('change', this.syncProgrammatic.bind(this));
+                this.programmaticCheckbox.addEventListener('change', this.onProgrammaticToggle.bind(this));
                 this.syncProgrammatic();
                 this.submitButton = document.getElementById('hps-chatgpt-submit');
                 this.clearButton = document.getElementById('hps-chatgpt-clear');
@@ -92,12 +93,18 @@
             }
         },
 
-        /** Programmatic tool calling needs code: enable its checkbox only while code is on. */
+        /** Programmatic tool calling needs code: turning code off also turns programmatic off. */
         syncProgrammatic: function () {
-            const on = this.codeCheckbox.checked;
-            this.programmaticCheckbox.disabled = !on;
-            if (!on) {
+            if (!this.codeCheckbox.checked) {
                 this.programmaticCheckbox.checked = false;
+            }
+        },
+
+        /** Turning programmatic on also turns code on (dispatching change keeps the saved state in step). */
+        onProgrammaticToggle: function () {
+            if (this.programmaticCheckbox.checked && !this.codeCheckbox.checked) {
+                this.codeCheckbox.checked = true;
+                this.codeCheckbox.dispatchEvent(new Event('change'));
             }
         },
 
