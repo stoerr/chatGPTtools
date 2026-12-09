@@ -77,7 +77,7 @@ through
   - [chatgptlistmodels](bin/chatgptlistmodels) Lists all available models for use.
   - [chatgptpmcodev](bin/chatgptpmcodev) Submits prompts for conversation and retrieves responses while managing conversation state and supporting various input and output formats.
   - [chatgptpromptlib](bin/chatgptpromptlib) Retrieves and outputs prompt fragments based on specified keys or search criteria from a designated library.
-  - [chatgptresponses](bin/chatgptresponses) Submits a prompt for a conversation and prints the response to stdout, with options for managing conversation state and input sources.
+  - [chatgptresponses](bin/chatgptresponses) Submits a prompt for a conversation and prints the response to stdout, managing conversation state and input sources.
   - [chatgptsearchascript](bin/chatgptsearchascript) This script searches for a suitable command line utility to perform a specified task based on a given description.
   - [chatgptspeak](bin/chatgptspeak) Generates audio from input text using text-to-speech models.
   - [chatgptsummarizefile](bin/chatgptsummarizefile) Creates a summary of a specified file.
