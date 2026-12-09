@@ -11,6 +11,7 @@
             if (!this.initialized) {
                 const that = this;
                 this.makeDialogDraggable();
+                window.addEventListener('resize', function () { that.fitAnswerFont(); });
                 // Detect user's preferred language
                 const userLang = navigator.language || navigator.userLanguage;
                 this.lang = userLang.startsWith('de') ? 'de' : 'en';
@@ -619,6 +620,21 @@
             return this.sendChatGPTRequestWithClipping(messages, this.setClipped.bind(this), model, undefined, this.getResponseOptions());
         },
 
+        /**
+         * Uses the large answer font if the answer fits without scrolling, otherwise the medium one.
+         * "larger" is not a separate step: relative to the medium base it computes to the same size as "large".
+         */
+        fitAnswerFont: function () {
+            const response = document.getElementById('hps-chatgpt-response');
+            if (!response) {
+                return;
+            }
+            response.classList.remove('hps-chatgpt-answer-medium');
+            if (response.scrollHeight > response.clientHeight + 1) {
+                response.classList.add('hps-chatgpt-answer-medium');
+            }
+        },
+
         toggleMaximize: function () {
             this.undoFraming();
             const dialogContainer = document.querySelector('.hpsChatGPTDialog-container');
@@ -633,6 +649,7 @@
                 dialogContainer.classList.remove('hps-chatgpt-expand-left', 'hps-chatgpt-expand-right');
                 dialog.style.cssText = this.savedDragPosition;
             }
+            this.fitAnswerFont();
         },
 
         showHelp: function () {

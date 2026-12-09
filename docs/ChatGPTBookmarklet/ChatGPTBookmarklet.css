@@ -20,7 +20,7 @@
     --hps-fs-s: 12px;
     --hps-fs-m: medium;
     --hps-fs-l: 18px;
-    --hps-fs-answer: larger;
+    --hps-fs-answer: large;
 }
 
 /* Visibility helpers, scoped to the dialog so the host page's .hidden is untouched */
@@ -380,6 +380,11 @@
     min-width: 4em !important;
     max-width: 170px !important;
     width: auto !important;
+}
+
+/* answer falls back to medium when the answer does not fit the window height (see fitAnswerFont) */
+.hps-chatgpt-response.hps-chatgpt-answer-medium {
+    font-size: medium !important;
 }
 
 /* Model keeps its natural width */

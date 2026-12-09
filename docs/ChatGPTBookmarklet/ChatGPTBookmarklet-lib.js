@@ -493,6 +493,7 @@
         setAnswer: function (text) {
             this.lastAnswer = text;
             this.answerfield.innerHTML = markdownToHtml(text);
+            this.fitAnswerFont();
         },
 
         /** Start recording */
