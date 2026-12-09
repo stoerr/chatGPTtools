@@ -53,6 +53,7 @@ System Message Options:
   -sl key         Add a [s]ystem message from the ChatGPT prompt [l]ibrary using the given key with chatgptpromptlib
 
 Conversation Options: (only 1 turn per call ${programname} except with -cr/ca; the conversation state is kept in a file)
+  All conversation options imply -mc unless an explicit model option is used.
   -cf convfile    Use the given file to keep a [c]onversation state [f]ile. Either creates this file or updates it after the answer is received.
   -cn             Starts a new stored [c]onversation: a [n]ew file in directory $HOME/.chatgpt.js/conversations is created and used as conversation state.
   -cc             [C]onversation [c]ontinue for the last conversation: the last file in directory $HOME/.chatgpt.js/conversations is used as conversation state.
@@ -64,6 +65,7 @@ Conversation Options: (only 1 turn per call ${programname} except with -cr/ca; t
 
 Request Settings etc.:
   -m modelname    Use a specific [m]odel (default: environment OPENAI_API_DEFAULTMODEL or ${model})
+  -mc             Use the default [c]hat model ("chat-latest")
   -mh             Use the [m]odel with - at the time of updating this script - [h]ighest general intelligence ("gpt-6.2-astra" overridden with environment variable OPENAI_API_HIGHMODEL)
   -md             Use the [m]odel with - at the time of updating this script - best [d]eliberation ("gpt-6.1-sol" overridden with environment variable OPENAI_API_THINKINGMODEL , -o reasoning.effort=high)
   -mf             Use the [m]odel with - at the time of updating this script - [f]astest and cheapest ("gpt-6-luna" overridden with environment variable OPENAI_API_FASTMODEL)
@@ -186,6 +188,7 @@ let codeInterpreterContainerId = undefined;
 let hostedWebSearchTool = false;
 let imageGenerationModel = undefined;
 let imageOutputFile = undefined;
+let modelExplicit = false;
 // storage always disabled: sessionless, zero retention (reasoning items come back as encrypted_content).
 
 const headers = {
@@ -214,6 +217,12 @@ function getLastConversationFile() {
     return lastConversationFile;
 }
 
+function applyConversationModel() {
+    if (!modelExplicit) {
+        model = 'chat-latest';
+    }
+}
+
 function parseArguments(arguments, cwd) {
     let inOptions = true;
     for (let i = 1; i < arguments.length; i++) {
@@ -226,14 +235,21 @@ function parseArguments(arguments, cwd) {
                 process.exit(0);
             } else if (arg === '-m' && arguments[i + 1]) {
                 model = arguments[i + 1];
+                modelExplicit = true;
                 i++;
+            } else if (arg === '-mc') {
+                model = 'chat-latest';
+                modelExplicit = true;
             } else if (arg === '-4' || arg === "-mh") { // -4 for backwards compatibility
                 model = process.env.OPENAI_API_HIGHMODEL || 'gpt-6.2-astra';
+                modelExplicit = true;
             } else if (arg === '-md') {
                 model = process.env.OPENAI_API_THINKINGMODEL || 'gpt-6.1-sol';
+                modelExplicit = true;
             } else if (arg === '-mf') {
                 model = process.env.OPENAI_API_FASTMODEL || 'gpt-6-luna';
                 openAIOptions['reasoning'] = {effort: 'xhigh'};
+                modelExplicit = true;
             } else if (arg === '-rs' && arguments[i + 1]) { // reasoning summary type, e.g. concise
                 const r = openAIOptions['reasoning'] || (openAIOptions['reasoning'] = {});
                 r.summary = arguments[i + 1];
@@ -347,28 +363,36 @@ function parseArguments(arguments, cwd) {
                 dictatedSuffix = true;
             } else if (arg === '-cf' && arguments[i + 1]) {
                 conversationFile = arguments[i + 1];
+                applyConversationModel();
                 i++;
             } else if (arg === '-cn') {
                 const conversationDir = getConversationDir();
                 conversationFile = `${conversationDir}/${new Date().toISOString().replace(/:/g, '-')}.json`;
+                applyConversationModel();
                 console.error(`Creating new conversation file: ${conversationFile}`);
             } else if (arg === '-cc') {
                 conversationFile = getLastConversationFile();
+                applyConversationModel();
                 console.error(`Continuing conversation from ${conversationFile}`);
             } else if (arg === '-cl' && arguments[i + 1]) {
                 conversationLoad = arguments[i + 1];
+                applyConversationModel();
                 i++;
             } else if (arg === '-cd') {
+                applyConversationModel();
                 const lastConversationFile = getLastConversationFile();
                 fs.unlinkSync(lastConversationFile);
                 console.error(`Conversation file ${lastConversationFile} removed. Exiting.`);
                 process.exit(0);
             } else if (arg === '-cp') {
                 conversationPrint = true;
+                applyConversationModel();
             } else if (arg === '-cr') {
                 conversationLoopWithReadline = true;
+                applyConversationModel();
             } else if (arg === '-ca') {
                 conversationLoopWithDictate = true;
+                applyConversationModel();
             } else if (arg === '-o' && arguments[i + 1]) {
                 var [key, value] = arguments[i + 1].split('=');
                 try {
