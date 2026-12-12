@@ -73,7 +73,7 @@
         </div>
         <div class="row messagefields" id="row-1">
             <div class="col-sm-1 text-center">
-                <select class="form-select type">
+                <select autocomplete="off" name="type-1" class="form-select type">
                     <option value="system">System</option>
                     <option value="user">User</option>
                     <option value="assistant">Assistant</option>
@@ -95,7 +95,7 @@
             </div>
             <div class="col-sm-11">
                 <div class="markdown-render" style="display: none;"></div>
-                <textarea class="form-control message" rows="10"></textarea>
+                <textarea autocomplete="off" name="message-1" class="form-control message" rows="10"></textarea>
             </div>
         </div>
     </div>
@@ -142,11 +142,11 @@
                 <a href="#row-2" class="lastrow-up">
                     <i class="fa fa-arrow-up" style="color: white"></i>
                 </a>
-                <input type="number" id="historysize" placeholder="Historysize" value=""
+                <input autocomplete="off" name="historysize" type="number" id="historysize" placeholder="Historysize" value=""
                        title="If set, we keep only that many messages to prevent overflowing the API.">
-                <input type="number" id="temperature" placeholder="Temperature" value=""
+                <input autocomplete="off" name="temperature" type="number" id="temperature" placeholder="Temperature" value=""
                        title="What sampling temperature to use, between 0 and 2. Higher values like 0.8 will make the output more random, while lower values like 0.2 will make it more focused and deterministic.">
-                <select id="thinking" title="Constrains effort on reasoning for reasoning models. 'not specified' omits the parameter, 'off' disables reasoning (none).">
+                <select autocomplete="off" name="thinking" id="thinking" title="Constrains effort on reasoning for reasoning models. 'not specified' omits the parameter, 'off' disables reasoning (none).">
                     <option value="" selected>thinking: not specified</option>
                     <option value="off">thinking: off</option>
                     <option value="low">thinking: low</option>
@@ -154,38 +154,38 @@
                     <option value="high">thinking: high</option>
                     <option value="max">thinking: max</option>
                 </select>
-                <input type="number" id="max_tokens" placeholder="max_tokens" value=""
+                <input autocomplete="off" name="max_tokens" type="number" id="max_tokens" placeholder="max_tokens" value=""
                        title="The maximum number of tokens to generate in the chat completion.">
-                <input type="number" id="n" placeholder="n" value=""
+                <input autocomplete="off" name="n" type="number" id="n" placeholder="n" value=""
                        title="How many chat completion choices to generate for each input message.">
-                <input type="number" id="seed" placeholder="seed" value=""
+                <input autocomplete="off" name="seed" type="number" id="seed" placeholder="seed" value=""
                        title="The seed used in the generation, to fix the model behavior temporarily.">
-                <input type="checkbox" id="jsonoutput"
+                <input autocomplete="off" name="jsonoutput" type="checkbox" id="jsonoutput"
                        title="Check this box to require JSON output. But you'll also need to tell the model to create JSON output, too."
                        value="jsonoutput">&nbsp;
                 require JSON</input>
-                <input type="checkbox" id="markdownrender" checked
+                <input autocomplete="off" name="markdownrender" type="checkbox" id="markdownrender" checked
                        title="Display assistant messages rendered as markdown, since ChatGPT usually delivers markdown. Uncheck to see the raw text; use the Edit button per message to edit raw markdown.">&nbsp;
                 render markdown</input>
                 <br/>
-                <select id="apiSelector" style="margin-top: 10px;" title="The API to use for the chat completion.">
+                <select autocomplete="off" name="apiSelector" id="apiSelector" style="margin-top: 10px;" title="The API to use for the chat completion.">
                     <option value="openai" selected>OpenAI</option>
                     <option value="anthropic">Anthropic</option>
                     <option value="gemini">Gemini</option>
                     <option value="LMStudio" title="http://localhost:1234/v1/chat/completions">LMStudio (local)</option>
                     <option value="other">Other</option>
                 </select>
-                <select id="modelSelector" style="margin-left: 10px;" title="The model to use for the chat completion.">
+                <select autocomplete="off" name="modelSelector" id="modelSelector" style="margin-left: 10px;" title="The model to use for the chat completion.">
                     <!-- Filled dynamically -->
                 </select>
                 <div id="otherApiSettings" style="display: none; margin-top: 10px;">
-                    <input type="text" id="otherApiUrl" placeholder="API URL" style="margin-right: 10px;" title="The URL for the API endpoint at API selector 'Other', e.g. https://api.yourcompany.com/v1/chat/completions">
-                    <input type="text" id="otherAuthHeader" placeholder="Auth Header, e.g. Authorization" style="margin-right: 10px;" title="The header name used for authentication, e.g. 'Authorization'">
-                    <input type="password" id="otherAuthValue" placeholder="Auth Value" style="margin-right: 10px;" title="The value for the header used for authentication, e.g. the API key with prefix 'Bearer '">
+                    <input autocomplete="off" name="otherApiUrl" type="text" id="otherApiUrl" placeholder="API URL" style="margin-right: 10px;" title="The URL for the API endpoint at API selector 'Other', e.g. https://api.yourcompany.com/v1/chat/completions">
+                    <input autocomplete="off" name="otherAuthHeader" type="text" id="otherAuthHeader" placeholder="Auth Header, e.g. Authorization" style="margin-right: 10px;" title="The header name used for authentication, e.g. 'Authorization'">
+                    <input autocomplete="off" name="otherAuthValue" type="password" id="otherAuthValue" placeholder="Auth Value" style="margin-right: 10px;" title="The value for the header used for authentication, e.g. the API key with prefix 'Bearer '">
                 </div>
                 <!-- Drop down list for selecting an initial prompt. The first entry is an autoselected option with an empty value and description "default" -->
                 <label for="initialprompt" class="mt-3">For fun, select a different system prompt:</label>
-                <select id="initialprompt" class="form-select">
+                <select autocomplete="off" name="initialprompt" id="initialprompt" class="form-select">
                     <option value="" selected>default</option>
                 </select>
             </div>
@@ -201,7 +201,7 @@
                 </button>
             </div>
             <div class="col-sm-10">
-                <textarea class="form-control" id="json" rows="3"></textarea>
+                <textarea autocomplete="off" name="json" class="form-control" id="json" rows="3"></textarea>
             </div>
         </div>
         <!-- Added tools textarea -->
@@ -210,7 +210,7 @@
                 <label for="tools">Tools:</label>
             </div>
             <div class="col-sm-10">
-                <textarea class="form-control" id="tools" rows="5"></textarea>
+                <textarea autocomplete="off" name="tools" class="form-control" id="tools" rows="5"></textarea>
             </div>
         </div>
         <!-- Added response_format textarea -->
@@ -219,7 +219,7 @@
                 <label for="response_format">Response format:</label>
             </div>
             <div class="col-sm-10">
-                <textarea class="form-control" id="response_format" rows="5"></textarea>
+                <textarea autocomplete="off" name="response_format" class="form-control" id="response_format" rows="5"></textarea>
             </div>
         </div>
     </div>
@@ -700,6 +700,10 @@ Claude Haiku 5.5	claude-haiku-5-5	1M / 128K	from $0.10 / $0.50
         document.querySelectorAll('.messagefields').forEach((row, index) => {
             rowNumber = index + 1;
             row.id = 'row-' + rowNumber;
+            // Unique control names per row, so browser form restoration cannot mix up rows.
+            row.querySelectorAll(".type, .message, .attach-input").forEach(el => {
+                el.name = el.classList.contains("type") ? "type-" + rowNumber : el.classList.contains("message") ? "message-" + rowNumber : "attach-" + rowNumber;
+            });
             row.querySelector('.row-up').href = '#row-' + (rowNumber - 1);
             rowDown = row.querySelector('.row-down');
             rowDown.href = '#row-' + (rowNumber + 1);
