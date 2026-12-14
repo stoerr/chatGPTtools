@@ -130,8 +130,6 @@
             this.answerfield.classList.remove('hps-chatgpt-thinking');
             this.answerfield.innerHTML = this.markdownToHtml(text);
             this.fitAnswerFont();
-            const response = document.getElementById('hps-chatgpt-response');
-            if (response) response.scrollTop = response.scrollHeight;
         },
 
         /** Checkboxes whose state is remembered in localStorage. "content" is not listed: it is always on at start. */
