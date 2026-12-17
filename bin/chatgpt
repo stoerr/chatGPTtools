@@ -11,6 +11,8 @@ const fs = require('fs');
 const path = require('path');
 const {execSync, spawnSync} = require('child_process');
 const readline = require('readline');
+const http = require('http');
+const https = require('https');
 
 let model = process.env.OPENAI_API_DEFAULTMODEL || 'gpt-5.4-nano';
 const programname = path.basename(process.argv[1]);
@@ -67,6 +69,9 @@ Request Settings etc.:
   -md             Use the [m]odel with - at the time of updating this script - best [d]eliberation ("gpt-6.1-sol" overridden with environment variable OPENAI_API_THINKINGMODEL , -o reasoning_effort=high)
   -mf             Use the [m]odel with - at the time of updating this script - [f]astest and cheapest ("gpt-6-luna" overridden with environment variable OPENAI_API_FASTMODEL)
   -t number       Set max [t]okens for response (default: no limit)
+  -to seconds     [T]ime[o]ut: abort if no data arrives from the API for this many seconds - applies both while waiting for
+                  the response headers and between body chunks (e.g. slow local models). Default: no timeout.
+  -stream         [Stream] the answer: print it while it is generated. Not combined with -nr, -w, -nt, -abbrev, -rar.
   -nr number      Generate this [n]umber of [r]esponses in a row (default: 1). Works only in simple settings - no tools etc.
   -v              [V]erbose output : prints the sent and received json message to stderr and gives info about connection retries
   -w column       [W]ord wrap the response to a specified column width using fmt.
@@ -160,6 +165,8 @@ let audioFormat = undefined;
 let thinkTool = false;
 let webSearchTool = false;
 let noThoughts = false;
+let requestTimeoutSeconds = 0;
+let streaming = false;
 
 const headers = {
     'Content-Type': 'application/json'
@@ -210,6 +217,15 @@ function parseArguments(arguments, cwd) {
             } else if (arg === '-t' && arguments[i + 1]) {
                 maxTokens = parseInt(arguments[i + 1], 10);
                 i++;
+            } else if (arg === '-to' && arguments[i + 1]) {
+                requestTimeoutSeconds = parseFloat(arguments[i + 1]);
+                if (!(requestTimeoutSeconds > 0)) {
+                    console.error('Error: -to needs a positive number of seconds, got: ' + arguments[i + 1]);
+                    process.exit(1);
+                }
+                i++;
+            } else if (arg === '-stream') {
+                streaming = true;
             } else if (arg === '-nr' && arguments[i + 1]) {
                 numResponses = parseInt(arguments[i + 1], 10);
                 i++;
@@ -721,6 +737,16 @@ if (maxTokens) {
     requestData.max_tokens = maxTokens;
 }
 
+if (streaming) {
+    const conflicting = [numResponses && '-nr', wordWrapColumn && '-w', noThoughts && '-nt',
+        abbreviateMiddle && '-abbrev', responseArrayAttributes && '-rar'].filter(Boolean);
+    if (conflicting.length) {
+        console.error('Error: -stream cannot be combined with ' + conflicting.join(', '));
+        process.exit(1);
+    }
+    requestData.stream = true;
+}
+
 if (numResponses) {
     requestData.n = numResponses;
 }
@@ -943,6 +969,112 @@ function shortText(text){
     return text.replaceAll(/[a-zA-Z0-9+\/]{200,}/g, '<<data>>');
 }
 
+/** Sends the POST request and returns a fetch-like response. Without -to the global fetch is used. With -to we use
+ *  http/https, since fetch cannot set the header or body timeouts. The timeout is socket inactivity, so it covers the
+ *  wait for the response headers as well as pauses while the body is read. */
+function postRequest(url, requestHeaders, body, streamBody = false) {
+    const failed = error => {
+        console.error('Error: Request failed with error', error);
+        process.exit(2);
+    };
+    if (!requestTimeoutSeconds) {
+        return fetch(url, {method: 'POST', headers: requestHeaders, body: body}).catch(failed);
+    }
+    return new Promise((resolve, reject) => {
+        const target = new URL(url);
+        const transport = target.protocol === 'http:' ? http : https;
+        const req = transport.request(target, {method: 'POST', headers: requestHeaders}, res => {
+            if (streamBody) { // hand the open body to the caller, which reads it while it arrives
+                resolve({
+                    status: res.statusCode,
+                    ok: res.statusCode >= 200 && res.statusCode < 300,
+                    statusText: res.statusMessage,
+                    body: res,
+                    text: () => readAll(res),
+                    json: async () => JSON.parse(await readAll(res)),
+                });
+                return;
+            }
+            const chunks = [];
+            res.on('data', chunk => chunks.push(chunk));
+            res.on('error', reject);
+            res.on('close', () => {
+                if (!res.complete) reject(new Error('connection closed before the response was complete'));
+            });
+            res.on('end', () => {
+                const text = Buffer.concat(chunks).toString('utf8');
+                resolve({
+                    status: res.statusCode,
+                    ok: res.statusCode >= 200 && res.statusCode < 300,
+                    statusText: res.statusMessage,
+                    text: async () => text,
+                    json: async () => JSON.parse(text),
+                });
+            });
+        });
+        req.on('error', reject);
+        req.setTimeout(requestTimeoutSeconds * 1000, () => {
+            req.destroy(new Error(`timeout: no data from ${target.host} for ${requestTimeoutSeconds} s (-to)`));
+        });
+        req.end(body);
+    }).catch(failed);
+}
+
+async function readAll(stream) {
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+    return Buffer.concat(chunks).toString('utf8');
+}
+
+/** Reads a streamed chat completion (server-sent events): prints the content as it arrives and returns the assembled
+ *  assistant message and the finish reason. */
+async function readStreamedResponse(response) {
+    const decoder = new TextDecoder();
+    let pending = '';
+    let content = '';
+    let finishReason;
+    const toolCalls = [];
+
+    const handleLine = line => {
+        if (!line.startsWith('data:')) return;
+        const data = line.slice('data:'.length).trim();
+        if (data === '' || data === '[DONE]') return;
+        const event = JSON.parse(data);
+        if (event.error) throw new Error('API stream error: ' + JSON.stringify(event.error));
+        const choice = event.choices && event.choices[0];
+        if (!choice) return;
+        const delta = choice.delta || {};
+        if (delta.content) {
+            content += delta.content;
+            process.stdout.write(delta.content);
+        }
+        for (const toolDelta of delta.tool_calls || []) {
+            const index = toolDelta.index ?? 0;
+            toolCalls[index] ??= {id: '', type: 'function', function: {name: '', arguments: ''}};
+            const toolCall = toolCalls[index];
+            if (toolDelta.id) toolCall.id = toolDelta.id;
+            if (toolDelta.function?.name) toolCall.function.name += toolDelta.function.name;
+            if (toolDelta.function?.arguments) toolCall.function.arguments += toolDelta.function.arguments;
+        }
+        if (choice.finish_reason) finishReason = choice.finish_reason;
+    };
+
+    for await (const chunk of response.body) {
+        pending += decoder.decode(chunk, {stream: true});
+        let newline;
+        while ((newline = pending.indexOf('\n')) !== -1) {
+            handleLine(pending.slice(0, newline).replace(/\r$/, ''));
+            pending = pending.slice(newline + 1);
+        }
+    }
+    pending += decoder.decode();
+    if (pending) handleLine(pending);
+
+    const assistantMessage = {role: 'assistant', content: content || null};
+    if (toolCalls.length) assistantMessage.tool_calls = toolCalls;
+    return {assistantMessage, finishReason};
+}
+
 async function requestChatGPT(successcallback, attempt = 1) {
     try {
         requestData.messages = messages;
@@ -950,15 +1082,7 @@ async function requestChatGPT(successcallback, attempt = 1) {
             console.error('URI: ', apiURL);
             console.error("Request: ", JSON.stringify(requestData, null, 4));
         }
-        const response = await fetch(apiURL, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(requestData),
-        }).catch(error => {
-                console.error('Error: Request failed with error', error);
-                process.exit(2);
-            }
-        );
+        const response = await postRequest(apiURL, headers, JSON.stringify(requestData), streaming);
         if (verbose) console.error("Response status: ", response.status);
 
         if (response.status === 429) {
@@ -997,10 +1121,18 @@ async function requestChatGPT(successcallback, attempt = 1) {
             console.error('Error: Request failed with status', response.status, 'and message', shortText(response.statusText), 'and body', shortText(await response.text()), 'for request body', shortJson(requestData));
             process.exit(5);
         } else {
-            const responseData = await response.json();
-            if (verbose) console.error("Response: ", JSON.stringify(responseData, null, 4));
-            const assistantMessage = responseData.choices[0].message;
-            const finishReason = responseData.choices[0].finish_reason;
+            let responseData;
+            let assistantMessage;
+            let finishReason;
+            if (streaming) {
+                ({assistantMessage, finishReason} = await readStreamedResponse(response));
+                if (verbose) console.error("Response: ", JSON.stringify(assistantMessage, null, 4));
+            } else {
+                responseData = await response.json();
+                if (verbose) console.error("Response: ", JSON.stringify(responseData, null, 4));
+                assistantMessage = responseData.choices[0].message;
+                finishReason = responseData.choices[0].finish_reason;
+            }
 
             if (finishReason === 'length' && abbreviateMiddle) {
                 abbreviateMessage();
@@ -1054,7 +1186,11 @@ function onContent(assistantMessage) {
             output = output.slice(end + 11);
         }
     }
-    console.log(output);
+    if (streaming) {
+        process.stdout.write('\n'); // the content was already printed while streaming
+    } else {
+        console.log(output);
+    }
     maybeContinueConversation();
 }
 
