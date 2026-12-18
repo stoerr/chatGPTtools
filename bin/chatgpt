@@ -1333,7 +1333,7 @@ function readMessageAndContine(continuecallback) {
     const rl = readline.createInterface({
         input: process.stdin,
         output: process.stdout,
-        prompt: '\nType your next message, end with Ctrl-D or "/end" on a line on itself; end with an empty message.\n',
+        prompt: '\n### Type your next message, end with Ctrl-D or "/end" on a line on itself; end with an empty message.\n',
     });
 
     let inputBuffer = '';
@@ -1346,7 +1346,7 @@ function readMessageAndContine(continuecallback) {
     }).on('SIGINT', () => {
         process.exit(130);
     }).on('close', () => {
-        console.log('(processing)');
+        console.log('### (processing)');
         continuecallback(inputBuffer);
     });
     rl.prompt();
