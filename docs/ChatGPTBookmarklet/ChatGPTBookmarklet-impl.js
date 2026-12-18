@@ -5,7 +5,21 @@
      * to cut out a frame. */
     const contentElements = ['main div#content-body', 'article', 'iframe#thirdPartyFrame_mail', 'iframe#detail-body-iframe'];
 
+    /** Positions of the dialog along one axis, from the right side (0, the startup state) to the left side (4).
+     * side: where the dialog is docked (null = floating), frame: whether the page is narrowed to 70% beside it. */
+    const dockStates = [
+        { side: 'right', frame: true },
+        { side: 'right', frame: false },
+        { side: null, frame: false },
+        { side: 'left', frame: false },
+        { side: 'left', frame: true }
+    ];
+    const FLOATING_STATE = 2;
+
     var hpsChatGPTBookmarklet = {
+        dockState: 0,
+        fullscreen: false,
+        savedDragPosition: '',
 
         init: async function () {
             if (!this.initialized) {
@@ -413,6 +427,7 @@
         showDialog: function () {
             if (this.dialog) {
                 this.dialog.classList.remove('hps-chatgpt-hidden');
+                this.renderDock();
             }
         },
 
@@ -519,8 +534,12 @@
         copyCode: function (btn) {
             const text = btn.parentNode.querySelector('code').textContent;
             const done = function () {
-                btn.textContent = 'Copied';
-                setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+                btn.innerHTML = '&#x2705;&#xFE0E;';
+                btn.setAttribute('aria-label', 'Copied');
+                setTimeout(function () {
+                    btn.innerHTML = '&#x1F4CB;&#xFE0E;';
+                    btn.setAttribute('aria-label', 'Copy code');
+                }, 1500);
             };
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(text).then(done, function (err) {
@@ -651,54 +670,73 @@
             }
         },
 
-        toggleMaximize: function () {
+        /** Keeps the floating position (possibly dragged) before the dialog leaves the floating state. */
+        rememberFloatingPosition: function () {
+            if (!this.fullscreen && this.dockState === FLOATING_STATE) {
+                this.savedDragPosition = document.getElementById('hps-chatgpt-dialog').style.cssText;
+            }
+        },
+
+        /** Applies dockState and fullscreen to the DOM. */
+        renderDock: function () {
             this.undoFraming();
             const dialogContainer = document.querySelector('.hpsChatGPTDialog-container');
-            const maximizeButton = document.getElementById('hps-chatgpt-maximize');
-            const isMaximized = dialogContainer.classList.toggle('hps-chatgpt-maximize-maximized');
-            maximizeButton.innerHTML = isMaximized ? '&#xFF0D;' : '&#xFF0B;';
             const dialog = document.getElementById('hps-chatgpt-dialog');
-            if (isMaximized) {
-                this.savedDragPosition = dialog.style.cssText;
-                dialog.style.cssText = '';
-            } else {
-                dialogContainer.classList.remove('hps-chatgpt-expand-left', 'hps-chatgpt-expand-right');
+            const spec = dockStates[this.dockState];
+            dialogContainer.classList.remove('hps-chatgpt-maximize-maximized', 'hps-chatgpt-expand-left', 'hps-chatgpt-expand-right');
+            if (!this.fullscreen && spec.side === null) {
                 dialog.style.cssText = this.savedDragPosition;
+            } else {
+                dialog.style.cssText = '';
+                dialogContainer.classList.add('hps-chatgpt-maximize-maximized');
+                if (!this.fullscreen) {
+                    dialogContainer.classList.add('hps-chatgpt-expand-' + spec.side);
+                    if (spec.frame) {
+                        this.wrapIntoFullframe(spec.side);
+                    }
+                }
             }
+            document.getElementById('hps-chatgpt-maximize').innerHTML = this.fullscreen ? '&#xFF0D;' : '&#xFF0B;';
             this.fitAnswerFont();
+        },
+
+        /** Moves the dialog to dock state `state` (clamped to 0..4). */
+        setDock: function (state) {
+            this.rememberFloatingPosition();
+            this.fullscreen = false;
+            this.dockState = Math.max(0, Math.min(dockStates.length - 1, state));
+            this.renderDock();
+        },
+
+        /** The ＋ / － button: the dialog fills the whole window; leaving it returns to the previous dock state. */
+        toggleMaximize: function () {
+            this.rememberFloatingPosition();
+            this.fullscreen = !this.fullscreen;
+            this.renderDock();
         },
 
         showHelp: function () {
             this.answerfield.innerHTML = this.helptext;
         },
 
+        /** ⬅ moves the dialog one step towards the left side. */
         expandLeft: function () {
-            this.undoFraming();
-            const dialogContainer = document.querySelector('.hpsChatGPTDialog-container');
-            dialogContainer.classList.add('hps-chatgpt-expand-left');
-            this.toggleMaximize();
+            this.setDock(this.dockState + 1);
         },
 
+        /** ➡ moves the dialog one step towards the right side. */
         expandRight: function () {
-            this.undoFraming();
-            const dialogContainer = document.querySelector('.hpsChatGPTDialog-container');
-            dialogContainer.classList.add('hps-chatgpt-expand-right');
-            this.toggleMaximize();
+            this.setDock(this.dockState - 1);
         },
 
-        /** Lets the page occupy 70% of the width at the left and the dialog the rest at the right. */
+        /** ⎸⎹ resets to the startup state: docked right, page narrowed to 70% at the left. */
         sidebyside: function () {
-            if (document.getElementById('hps-chatgpt-dialog-fullframe')) {
-                this.undoFraming();
-                this.toggleMaximize();
-            } else {
-                this.expandRight();
-                this.wrapIntoFullframe();
-            }
+            this.setDock(0);
         },
 
-        /** Introduce a frame to move document content to the right side out of the way of the dialog. */
-        wrapIntoFullframe() {
+        /** Introduce a frame to move document content out of the way of the dialog: the page takes 70% of the width
+         * at the left (side 'right') or at the right (side 'left'). */
+        wrapIntoFullframe(side) {
             // don't do anything if we are already in sidebyside mode
             if (document.getElementById('hps-chatgpt-dialog-fullframe')) {
                 return;
@@ -707,6 +745,9 @@
             fullframe.id = 'hps-chatgpt-dialog-fullframe';
             const origpage = document.createElement('div');
             origpage.id = 'hps-chatgpt-dialog-origpage';
+            if (side === 'left') {
+                origpage.classList.add('hps-chatgpt-frame-left');
+            }
             fullframe.appendChild(origpage);
             const body = document.body;
             while (body.firstChild) {
@@ -839,6 +880,7 @@
             } else {
                 this.exitConversation();
             }
+            this.updateScrollNav();
         },
 
         /** True if the input still equals the text as of the last AI request (or last app-set value),
@@ -1008,6 +1050,7 @@
                 html.push('<div class="hps-chatgpt-turn-separator">&#8226; &#8226; &#8226; (newer turns lie beyond the current position)</div>');
             }
             this.transcript.innerHTML = html.join('\n');
+            this.updateScrollNav();
         },
 
         /** Shows the user's question with a "Thinking..." placeholder while a chat answer is pending.
@@ -1026,6 +1069,7 @@
                 '<div class="hps-chatgpt-turn-label">AI:</div>' +
                 '<div class="hps-chatgpt-answer hps-chatgpt-thinking">Thinking...</div></div>';
             this.transcript.appendChild(pending);
+            this.updateScrollNav();
             this.scrollChatToEnd();
         },
 
@@ -1054,6 +1098,40 @@
             }
         },
 
+        /** Scrolls the response area: to its top or bottom, or to the previous/next message (chat mode). */
+        scrollChat: function (where) {
+            const scroller = document.getElementById('hps-chatgpt-response');
+            if (where === 'top') {
+                scroller.scrollTop = 0;
+                return;
+            }
+            if (where === 'bottom') {
+                scroller.scrollTop = scroller.scrollHeight;
+                return;
+            }
+            const origin = scroller.getBoundingClientRect().top - scroller.scrollTop;
+            const offsets = Array.from(this.transcript.querySelectorAll('.hps-chatgpt-turn-user, .hps-chatgpt-turn-assistant'))
+                .map(function (el) { return el.getBoundingClientRect().top - origin; });
+            const eps = 2;
+            if (where === 'up') {
+                const before = offsets.filter(function (o) { return o < scroller.scrollTop - eps; });
+                scroller.scrollTop = before.length ? before[before.length - 1] : 0;
+            } else {
+                const after = offsets.find(function (o) { return o > scroller.scrollTop + eps; });
+                if (after !== undefined) {
+                    scroller.scrollTop = after;
+                }
+            }
+        },
+
+        /** Shows the up/down buttons only in conversation mode with more than one message (user or assistant). */
+        updateScrollNav: function () {
+            const many = this.isChatMode() &&
+                this.transcript.querySelectorAll('.hps-chatgpt-turn-user, .hps-chatgpt-turn-assistant').length > 1;
+            document.getElementById('hps-chatgpt-scroll-up').classList.toggle('hidden', !many);
+            document.getElementById('hps-chatgpt-scroll-down').classList.toggle('hidden', !many);
+        },
+
         /** Clears the conversation and starts a new chat. */
         newChat: function () {
             this.chatHistory = [];
@@ -1063,6 +1141,7 @@
             this.savedHistory = null;
             this.savedSnapshot = null;
             this.transcript.innerHTML = '';
+            this.updateScrollNav();
             this.answerfield.innerText = '';
             this.questionField.value = '';
             this.inputBaseline = null;
