@@ -76,7 +76,7 @@
 
         function closeCodeBlock() {
             if (inCodeBlock) {
-                html.push('<pre><button type="button" class="hps-chatgpt-code-copy" title="Copy code">Copy</button><code>' + escapeHtml(codeLines.join('\n')) + '</code></pre>');
+                html.push('<div class="hps-chatgpt-code-block"><button type="button" class="hps-chatgpt-code-copy" title="Copy code" aria-label="Copy code">&#x1F4CB;&#xFE0E;</button><pre><code>' + escapeHtml(codeLines.join('\n')) + '</code></pre></div>');
                 codeLines = [];
                 inCodeBlock = false;
             }

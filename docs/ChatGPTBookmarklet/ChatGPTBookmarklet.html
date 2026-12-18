@@ -21,12 +21,12 @@
                             title="Maximize / restore the dialog" aria-label="Maximize / restore">&#xFF0B;
                     </button>
                     <button id="hps-chatgpt-expand-left" onclick="window.hpsChatGPTBookmarklet.expandLeft()"
-                            title="Dock the dialog to the left side" aria-label="Dock left">&#x2B05;
+                            title="Move the dialog one step to the left side" aria-label="Move left">&#x2B05;
                     </button>
                     <button id="hps-chatgpt-insert-in-page" onclick="window.hpsChatGPTBookmarklet.sidebyside()"
-                            title="Show the dialog side by side with the page" aria-label="Side by side">&#x23B8;&#x23B9;</button>
+                            title="Reset: dock the dialog right, page narrowed beside it" aria-label="Reset">&#x23B8;&#x23B9;</button>
                     <button id="hps-chatgpt-expand-right" onclick="window.hpsChatGPTBookmarklet.expandRight()"
-                            title="Dock the dialog to the right side" aria-label="Dock right">&#x27A1;
+                            title="Move the dialog one step to the right side" aria-label="Move right">&#x27A1;
                     </button>
                     <button id="hps-chatgpt-close-top" class="hps-chatgpt-close"
                             onclick="window.hpsChatGPTBookmarklet.hideDialog()" title="Hide the dialog" aria-label="Close">&#x2716;
@@ -76,6 +76,16 @@
             <div class="hps-chatgpt-response-box">
             <button id="hps-chatgpt-copy-to-clipboard" class="hps-chatgpt-copy" onclick="window.hpsChatGPTBookmarklet.copyToClipboard()"
                     title="Copy to clipboard" aria-label="Copy to clipboard">&#x1F4CB;&#xFE0E;</button>
+            <div class="hps-chatgpt-scroll-nav">
+                <button id="hps-chatgpt-scroll-top" class="hps-chatgpt-scroll-btn" onclick="window.hpsChatGPTBookmarklet.scrollChat('top')"
+                        title="Go to top" aria-label="Go to top">&#x23EB;&#xFE0E;</button>
+                <button id="hps-chatgpt-scroll-up" class="hps-chatgpt-scroll-btn hidden" onclick="window.hpsChatGPTBookmarklet.scrollChat('up')"
+                        title="Previous message" aria-label="Previous message">&#x25B2;&#xFE0E;</button>
+                <button id="hps-chatgpt-scroll-down" class="hps-chatgpt-scroll-btn hidden" onclick="window.hpsChatGPTBookmarklet.scrollChat('down')"
+                        title="Next message" aria-label="Next message">&#x25BC;&#xFE0E;</button>
+                <button id="hps-chatgpt-scroll-bottom" class="hps-chatgpt-scroll-btn" onclick="window.hpsChatGPTBookmarklet.scrollChat('bottom')"
+                        title="Go to bottom" aria-label="Go to bottom">&#x23EC;&#xFE0E;</button>
+            </div>
             <div class="hps-chatgpt-response" id="hps-chatgpt-response">
                 <div class="hps-chatgpt-answer" id="hps-chatgpt-answer">
                     One moment...

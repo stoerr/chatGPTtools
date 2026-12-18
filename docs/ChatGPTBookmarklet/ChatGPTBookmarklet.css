@@ -73,8 +73,16 @@
     left: 70% !important;
 }
 
+.hps-chatgpt-expand-left .hps-chatgpt-dialog {
+    left: 0 !important;
+}
+
 #hps-chatgpt-dialog-origpage {
     max-width: 70% !important;
+}
+
+#hps-chatgpt-dialog-origpage.hps-chatgpt-frame-left {
+    margin-left: 30% !important;
 }
 
 .hps-chatgpt-dialog button,
@@ -255,15 +263,48 @@
     margin: 0 !important;
 }
 
-/* copy button inside code blocks: sticks to the top-right while the block scrolls */
-.hps-chatgpt-dialog .hps-chatgpt-answer pre .hps-chatgpt-code-copy {
-    float: right !important;
-    position: sticky !important;
-    top: 0 !important;
+/* copy button of code blocks: fixed to the top right of the frame, outside the scrolling pre */
+.hps-chatgpt-dialog .hps-chatgpt-answer .hps-chatgpt-code-block {
+    position: relative !important;
+}
+
+.hps-chatgpt-dialog .hps-chatgpt-answer .hps-chatgpt-code-block > .hps-chatgpt-code-copy {
+    position: absolute !important;
+    top: 4px !important;
+    right: 4px !important;
+    z-index: 1 !important;
+    margin: 0 !important;
     padding: 0 6px !important;
     font-size: var(--hps-fs-s) !important;
+    line-height: 1.6 !important;
+    color: var(--hps-accent) !important;
+    background-color: #ffffff !important;
+    border: 1px solid #e5e5e5 !important;
+    border-radius: 3px !important;
+    cursor: pointer !important;
     user-select: none !important;
     -webkit-user-select: none !important;
+}
+
+/* scroll buttons (top / up / down / bottom) below the copy button of the response box */
+.hps-chatgpt-dialog .hps-chatgpt-response-box .hps-chatgpt-scroll-nav {
+    position: absolute !important;
+    top: 36px !important;
+    right: 4px !important;
+    z-index: 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+}
+
+.hps-chatgpt-dialog .hps-chatgpt-response-box .hps-chatgpt-scroll-btn {
+    min-height: 28px !important;
+    margin: 0 !important;
+    padding: 0 6px !important;
+    color: var(--hps-accent) !important;
+    background-color: transparent !important;
+    border: none !important;
+    cursor: pointer !important;
 }
 
 /* (clipped) warning badge */
@@ -337,6 +378,9 @@
     padding: 0 !important;
     border-radius: 0 !important;
     white-space: pre !important;
+    /* room to scroll the longest line past the copy button */
+    display: inline-block !important;
+    padding-right: 3em !important;
 }
 
 .hps-chatgpt-answer a {
