@@ -495,8 +495,8 @@ function parseOptionFile(fileContent) {
 parseArguments(process.argv.slice(1), process.cwd());
 
 if (verbose) {
-    console.log('Available tools:');
-    console.log(JSON.stringify(tools, null, 2));
+    console.error('Available tools:');
+    console.error(JSON.stringify(tools, null, 2));
 }
 
 let messages = [];
