@@ -1,8 +1,13 @@
 #!/bin/bash
 
 # Function to show the usage of the script
+#   show_usage [exit_code]  (default 1; usage goes to stdout for 0, to stderr otherwise)
 show_usage() {
-    echo "Usage: $(basename $0) [-m model] [-l language] [-p prompt] [-r response_format] [-o output_file] <audio_file>"
+    local status=${1:-1}
+    local out=1
+    [ "$status" -eq 0 ] || out=2
+    {
+    echo "Usage: $(basename "$0") [-m model] [-l language] [-p prompt] [-r response_format] [-o output_file] [-t] <audio_file>"
     echo "  -m  Model ID to use for transcription. Default is 'whisper-1'."
     echo "  -l  Language code of the input audio. Optional but improves accuracy."
     echo "  -p  Text to guide the model's style. Optional."
@@ -11,17 +16,151 @@ show_usage() {
     echo "  -t  Trim the output - remove any whitespace at beginning and end of the response."
     echo "  -h  Show this help message and exit."
     echo "  <audio_file> The audio file to transcribe."
-    exit 1
+    } >&$out
+    exit "$status"
 }
 
-# If the file exceeds 26200000 bytes: first downmix stereo to mono, then recode if still too large.
-# In the extreme case: ffmpeg -i audio.mp3 -vn -map_metadata -1 -ac 1 -c:a libopus -b:a 12k -application voip audio.ogg
+export LC_ALL=C
+
+# Preprocessing before transcription: speech restoration, dynamic processing, percentile based
+# normalization and peak limiting. Output is 16 kHz mono MP3 (64 kbps).
+# Optional overrides via environment: CHATGPT_TARGET (dBFS, default -1.0), CHATGPT_PERCENTILE
+# (0-100, default 99.99), CHATGPT_PEAK_LIMIT (linear peak ceiling in (0,1], default 0.98).
+# Progress messages go to stderr so that stdout only carries the transcript.
+preprocess_audio() {
+    local input="$1"
+    local output="$2"
+    local target="${CHATGPT_TARGET:--1.0}"
+    local percentile="${CHATGPT_PERCENTILE:-99.99}"
+    local peak_limit="${CHATGPT_PEAK_LIMIT:-0.98}"
+    local filters stats max_volume level gain peak_db
+    local num_re='^-?[0-9]+(\.[0-9]+)?$'
+
+    if ! [[ $target =~ $num_re ]]; then
+        echo "Error: invalid CHATGPT_TARGET '$target' (expected a number)." >&2
+        return 1
+    fi
+    if ! [[ $percentile =~ $num_re ]] || ! awk -v v="$percentile" 'BEGIN { exit !(v >= 0 && v <= 100) }'; then
+        echo "Error: invalid CHATGPT_PERCENTILE '$percentile' (expected a number between 0 and 100)." >&2
+        return 1
+    fi
+    if ! [[ $peak_limit =~ ^[0-9]+(\.[0-9]+)?$ ]] || ! awk -v v="$peak_limit" 'BEGIN { exit !(v > 0 && v <= 1) }'; then
+        echo "Error: invalid CHATGPT_PEAK_LIMIT '$peak_limit' (expected a number > 0 and <= 1)." >&2
+        return 1
+    fi
+
+    # Tuned against a reference transcript (two speakers, one very quiet): adeclick/adeclip,
+    # afftdn and the strong acompressor all made the quiet voice worse. A plain high-pass plus
+    # a short-window dynaudnorm (fast gain adaption, up to 20 dB boost) works best.
+    filters="highpass=f=70"
+    filters+=",dynaudnorm=f=200:g=11:p=0.9:m=10"
+    # Convert to mono and 16 kHz before measuring amplitudes.
+    filters+=",aformat=channel_layouts=mono"
+    filters+=",aresample=16000"
+
+    # PASS 1: measure processed audio
+    echo "Pass 1: Measuring audio volume distribution..." >&2
+    if ! stats=$(ffmpeg -nostdin -hide_banner -nostats -loglevel info -i "$input" -map 0:a:0 \
+            -af "$filters,volumedetect" -f null - 2>&1); then
+        echo "Error: ffmpeg failed to analyze $input." >&2
+        return 1
+    fi
+
+    # Extract maximum volume.
+    max_volume=$(printf '%s\n' "$stats" | awk '/max_volume:/ {print $(NF-1)}')
+
+    # Estimate percentile from volumedetect histogram.
+    level=$(printf '%s\n' "$stats" | awk -v p="$percentile" '
+        /n_samples:/ {
+            samples = $NF
+        }
+
+        /max_volume:/ {
+            maximum = $(NF-1)
+        }
+
+        /histogram_[0-9]+db:/ {
+            bin = $(NF-1)
+            sub(/^histogram_/, "", bin)
+            sub(/db:$/, "", bin)
+            histogram[bin+0] = $NF
+        }
+
+        END {
+            if (samples <= 0 || maximum == "")
+                exit 1
+
+            limit = samples * (100-p) / 100
+            cumulative = 0
+
+            for (i = 0; i <= 91; i++) {
+                cumulative += histogram[i]
+
+                if (cumulative >= limit) {
+                    # Conservative upper edge of histogram bin.
+                    level = -i
+
+                    if (level > maximum)
+                        level = maximum
+
+                    printf "%.4f", level
+                    exit
+                }
+            }
+
+            # Fall back to maximum if histogram is insufficient.
+            print maximum
+        }
+    ')
+    if [ -z "$level" ] || [ -z "$max_volume" ]; then
+        echo "Error: could not measure the volume of $input." >&2
+        return 1
+    fi
+
+    # Calculate percentile-based normalization gain.
+    gain=$(awk -v target="$target" -v level="$level" '
+        BEGIN {
+            # Avoid excessive amplification of silent audio.
+            if (level <= -90)
+                gain = 0
+            else
+                gain = target - level
+
+            # Cap the amplification at +40 dB.
+            if (gain > 40)
+                gain = 40
+
+            printf "%.4f", gain
+        }
+    ')
+
+    # Convert linear peak ceiling to dBFS for display.
+    peak_db=$(awk -v peak="$peak_limit" 'BEGIN { printf "%.4f", 20 * log(peak) / log(10) }')
+
+    echo "Maximum volume:          ${max_volume} dBFS" >&2
+    echo "Estimated percentile:    ${level} dBFS (${percentile}%)" >&2
+    echo "Normalization target:    ${target} dBFS" >&2
+    echo "Normalization gain:      ${gain} dB" >&2
+    echo "Peak ceiling:            ${peak_limit} (${peak_db} dBFS)" >&2
+
+    # PASS 2: processing, normalization and peak limiting
+    echo "Pass 2: Processing, normalizing and limiting audio..." >&2
+    if ! ffmpeg -nostdin -hide_banner -i "$input" -map 0:a:0 \
+            -af "$filters,volume=${gain}dB:precision=double,alimiter=limit=${peak_limit}:attack=5:release=50:level=false:latency=true" \
+            -ar 16000 -ac 1 -c:a libmp3lame -b:a 64k "$output" >&2; then
+        echo "Error: ffmpeg failed to process $input." >&2
+        return 1
+    fi
+    echo "Preprocessed audio: $output" >&2
+}
 
 # Initialize default values
 model="whisper-1"
 response_format="text"
 output_file=""
 trim_output=0
+language=""
+prompt=""
 
 # Parse options
 while getopts ":m:l:p:r:o:th" opt; do
@@ -36,7 +175,9 @@ while getopts ":m:l:p:r:o:th" opt; do
     ;;
     o) output_file="$OPTARG"
     ;;
-    h) show_usage
+    t) trim_output=1
+    ;;
+    h) show_usage 0
     ;;
     \?) echo "Invalid option -$OPTARG" >&2
         show_usage
@@ -52,7 +193,7 @@ shift $((OPTIND -1))
 
 # Check for the audio file argument
 if [ "$#" -ne 1 ]; then
-    echo "Error: You must provide an audio file to transcribe."
+    echo "Error: You must provide an audio file to transcribe." >&2
     show_usage
 fi
 
@@ -60,72 +201,117 @@ audio_file=$1
 
 # Verify that the audio file exists
 if [ ! -f "$audio_file" ]; then
-    echo "Error: The file $audio_file does not exist."
+    echo "Error: The file $audio_file does not exist." >&2
     exit 1
 fi
 
-# downmix to mono if larger than 26200000 and file is stereo, recode if still too large
-if [ $(wc -c < "$audio_file") -gt 26200000 ]; then
-  #tmpdir is $TMPDIR or /tmp
-  tmpdir=$TMPDIR
-  [ -z "$tmpdir" ] && tmpdir=/tmp
-  trap 'rm -f "$tmpfile" "$tmpfile2"' EXIT
+# One work directory for all temporary files; removed on exit
+workdir=$(mktemp -d) || { echo "Error: could not create a temporary directory." >&2; exit 1; }
+trap 'rm -rf "$workdir"' EXIT
+# echo DELETE WORKDIR AFTER DEBUGGING: $workdir >&2
 
-  # check number of audio channels
-  channels=$(ffprobe -v error -select_streams a:0 -show_entries stream=channels -of csv=p=0 "$audio_file" 2>/dev/null)
-  if [ "$channels" -gt 1 ] 2>/dev/null; then
-    tmpfile=$(mktemp -u "$tmpdir/tmp.XXXXXXXXXX").mp3
-    echo "Downmixing stereo to mono..."
-    ffmpeg -i "$audio_file" -vn -map_metadata -1 -ac 1 -c:a libmp3lame "$tmpfile"
-    audio_file=$tmpfile
-    ls -l "$audio_file"
-  fi
-
-  # recode if still too large
-  if [ $(wc -c < "$audio_file") -gt 26200000 ]; then
-    tmpfile2=$(mktemp -u "$tmpdir/tmp.XXXXXXXXXX").mp3
-    echo "Recoding to reduce file size..."
-    # if lame is in the path, use it to resample and reduce the bitrate
-    if command -v lame &> /dev/null; then
-      lame -h -a -S -t --resample 12 --abr 16 -m m "$audio_file" "$tmpfile2"
-    else
-      ffmpeg -i "$audio_file" -vn -map_metadata -1 -ac 1 -c:a libopus -b:a 12k -application voip "$tmpfile2"
-    fi
-    audio_file=$tmpfile2
-    ls -l "$audio_file"
-  fi
+# Preprocess the audio for transcription; the result is always an mp3
+preprocessed="$workdir/pre.mp3"
+preprocess_audio "$audio_file" "$preprocessed" || exit 1
+audio_file=$preprocessed
+if [ ! -s "$audio_file" ]; then
+    echo "Error: preprocessing produced no output." >&2
+    exit 1
 fi
 
-# Read the OpenAI API key
-if [ -z "$OPENAI_API_KEY" ]; then
-    if [ -f "$HOME/.openai-api-key.txt" ]; then
-        OPENAI_API_KEY=$(cat "$HOME/.openai-api-key.txt")
+# recode to 16 kHz mono 26 kbps mp3 if larger than 24900000 bytes
+max_size=24900000
+if [ "$(wc -c < "$audio_file")" -gt "$max_size" ]; then
+    recoded="$workdir/recoded.mp3"
+    echo "Recoding to reduce file size..." >&2
+    if command -v lame > /dev/null 2>&1; then
+        if ! lame -h -a -S -t --resample 16 --abr 26 -m m "$audio_file" "$recoded" >&2; then
+            echo "Error: lame failed to recode the audio." >&2
+            exit 1
+        fi
     else
-        echo "Error: OPENAI_API_KEY is not set and no config file found at $HOME/.openai-api-key.txt."
+        if ! ffmpeg -nostdin -i "$audio_file" -vn -map_metadata -1 -ac 1 -ar 16000 -c:a libmp3lame -b:a 26k "$recoded" >&2; then
+            echo "Error: ffmpeg failed to recode the audio." >&2
+            exit 1
+        fi
+    fi
+    if [ ! -s "$recoded" ]; then
+        echo "Error: recoding produced no output." >&2
+        exit 1
+    fi
+    audio_file=$recoded
+    if [ "$(wc -c < "$audio_file")" -gt "$max_size" ]; then
+        echo "Error: audio is still larger than $max_size bytes after recoding." >&2
         exit 1
     fi
 fi
 
-# Build the curl command
-curl_command="curl -X POST 'https://api.openai.com/v1/audio/transcriptions' -s -S"
-curl_command+=" -H 'Authorization: Bearer $OPENAI_API_KEY'"
-curl_command+=" -H 'Content-Type: multipart/form-data'"
-curl_command+=" -F 'file=@$audio_file'"
-curl_command+=" -F 'model=$model'"
+# Read the OpenAI API key (whitespace removed)
+if [ -z "$OPENAI_API_KEY" ]; then
+    if [ -f "$HOME/.openai-api-key.txt" ]; then
+        OPENAI_API_KEY=$(cat "$HOME/.openai-api-key.txt")
+    else
+        echo "Error: OPENAI_API_KEY is not set and no config file found at $HOME/.openai-api-key.txt." >&2
+        exit 1
+    fi
+fi
+OPENAI_API_KEY=$(printf '%s' "$OPENAI_API_KEY" | tr -d '[:space:]')
+# Escape backslashes and quotes for the curl config line written to stdin below
+key_config=$(printf '%s' "$OPENAI_API_KEY" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+
+# Build the curl command as an array (no eval). The API key is not in this array:
+# it is passed as curl config on stdin so it does not show up in the process list.
+curl_args=(-X POST 'https://api.openai.com/v1/audio/transcriptions' -s -S
+    --connect-timeout 30 --max-time 900
+    -F "file=@$audio_file"
+    --form-string "model=$model"
+    --form-string "response_format=$response_format")
 
 # Add optional parameters if provided
-[ -n "$language" ] && curl_command+=" -F 'language=$language'"
-[ -n "$prompt" ] && curl_command+=" -F 'prompt=$prompt'"
-curl_command+=" -F 'response_format=$response_format'"
+[ -n "$language" ] && curl_args+=(--form-string "language=$language")
+[ -n "$prompt" ] && curl_args+=(--form-string "prompt=$prompt")
 
-# Execute the curl command and handle the response
-if [ -n "$output_file" ]; then
-    eval "$curl_command" -o "$output_file"
-    echo "Response written to $output_file"
-elif [ $trim_output -eq 1 ]; then
-    eval "$curl_command" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+# Send the request; the HTTP status is captured and checked, and curl's own failure is caught
+response_file="$workdir/response.raw"
+http_code=$(printf 'header = "Authorization: Bearer %s"\n' "$key_config" |
+    curl -K - "${curl_args[@]}" -o "$response_file" -w '%{http_code}') || {
+    echo "Error: the request to the OpenAI API failed." >&2
+    exit 1
+}
+case $http_code in
+    2??) ;;
+    *)
+        echo "Error: OpenAI API returned HTTP $http_code:" >&2
+        cat "$response_file" >&2
+        echo >&2
+        exit 1
+        ;;
+esac
+
+# Prepare the result; -t trims leading/trailing whitespace of the whole response only
+result_file="$workdir/response.out"
+if [ $trim_output -eq 1 ]; then
+    awk '
+        { lines[NR] = $0 }
+        END {
+            s = 1
+            while (s <= NR && lines[s] ~ /^[[:space:]]*$/) s++
+            e = NR
+            while (e >= s && lines[e] ~ /^[[:space:]]*$/) e--
+            if (s > e) exit
+            sub(/^[[:space:]]+/, "", lines[s])
+            sub(/[[:space:]]+$/, "", lines[e])
+            for (i = s; i <= e; i++) print lines[i]
+        }' "$response_file" > "$result_file" || { echo "Error: could not trim the response." >&2; exit 1; }
 else
-    eval "$curl_command"
+    cp "$response_file" "$result_file" || { echo "Error: could not copy the response." >&2; exit 1; }
+fi
+
+if [ -n "$output_file" ]; then
+    mv "$result_file" "$output_file" || { echo "Error: could not write $output_file." >&2; exit 1; }
+    echo "Response written to $output_file"
+else
+    cat "$result_file"
 fi
 
 exit 0

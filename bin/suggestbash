@@ -5,6 +5,8 @@ if [ "$#" -eq 0 ] || [ "$1" = "--help" ]; then
   echo ""
   echo "Options:"
   echo "  --help          Show this help message and exit"
+  echo "  -man name       Include the man page of the given program as file (-f <(man name))"
+  echo "  -hlp name       Include the output of 'name --help' as file (-f <(name --help 2>&1))"
   echo ""
   echo "Description:"
   echo "  This script sends a task description to ChatGPT, which returns a bash"
@@ -12,7 +14,65 @@ if [ "$#" -eq 0 ] || [ "$1" = "--help" ]; then
   exit 0
 fi
 
-machinedescription="For a $(sysctl -n hw.model) with $(sysctl -n hw.machine) architecture running $(sw_vers -productName) $(sw_vers -productVersion) ,"
+getmachinedescription() {
+local os
+os=$(uname -s)
+echo "For a $os $(uname -r) $(uname -m) machine,"
+case "$os" in
+  Darwin)
+    sw_vers
+    printf '\nKernel / architecture: '
+    uname -r -m
+    system_profiler SPHardwareDataType |
+      awk '/Model Name:|Model Identifier:|Chip:|Processor Name:/'
+    ;;
+
+  Linux)
+    (
+      [ ! -r /etc/os-release ] || . /etc/os-release
+      printf 'OS: %s\n' "${PRETTY_NAME:-Linux}"
+    )
+    printf 'Kernel / architecture: '
+    uname -r -m
+
+    for field in sys_vendor product_name; do
+      file="/sys/class/dmi/id/$field"
+      if [ -r "$file" ]; then
+        printf '%s: ' "$field"
+        cat "$file"
+      fi
+    done
+
+    awk -F ': *' '/^(model name|Hardware)[[:space:]]*:/ {
+      print "CPU / hardware: " $2
+      exit
+    }' /proc/cpuinfo
+    ;;
+
+  MINGW*|MSYS*|CYGWIN*)
+    if command -v powershell.exe >/dev/null 2>&1; then
+      powershell.exe -NoProfile -Command '
+        Get-CimInstance Win32_OperatingSystem |
+          Format-List Caption, Version, OSArchitecture
+        Get-CimInstance Win32_ComputerSystem |
+          Format-List Manufacturer, Model
+        Get-CimInstance Win32_Processor |
+          Format-List Name
+      '
+    else
+      uname -a
+    fi
+    ;;
+
+  *)
+    uname -a
+    ;;
+esac
+echo
+}
+
+machinedescription=$(getmachinedescription)
+
 
 # prints a tool description that can be used by the AI to check the path for programs
 function checkactiondescription() {
@@ -55,4 +115,33 @@ Check whether optional tools are in the path with the checkpath tool, and give i
 EOF
 }
 
-exec chatgptresponses -ws -md -tf <(checkactiondescription) -s "$(sysmessage)" "$@"
+# -man name / -hlp name: the output of man / "name --help" is written to a temp file passed as -f.
+# Process substitutions can't be used here: their /dev/fd paths are closed before chatgptresponses runs.
+chatgptargs=()
+tmpfiles=()
+trap 'rm -f "${tmpfiles[@]}"' EXIT
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "-man" ] || [ "$1" = "-hlp" ]; then
+    # abort if next argument is missing or starts with a dash
+    if [ "$#" -lt 2 ] || [[ "$2" == -* ]]; then
+      echo "Error: $1 needs the name of a program" >&2
+      exit 1
+    fi
+    tmp=$(mktemp) || { echo "Error: cannot create temp file" >&2; exit 1; }
+    tmpfiles+=("$tmp")
+    if [ "$1" = "-man" ]; then
+      man "$2" > "$tmp"
+    else
+      "$2" --help > "$tmp" 2>&1
+    fi
+    chatgptargs+=(-f "$tmp")
+    shift 2
+  else
+    chatgptargs+=("$1")
+    shift
+  fi
+done
+
+set -vx
+
+chatgptresponses -ws -md -tf <(checkactiondescription) -s "$(sysmessage)" "${chatgptargs[@]}"
