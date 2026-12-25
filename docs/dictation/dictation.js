@@ -325,7 +325,7 @@ const stopWhisperRecording = async () => {
                 logMessage(`Audio blob size: ${blob.size} bytes`, 'info');
                 const formData = new FormData();
                 formData.append('file', blob);
-                formData.append('model', 'whisper-1');
+                formData.append('model', 'gpt-transcribe');
                 let value = document.getElementById('dictation-language').value;
                 if (value) {
                     formData.append('language', value);

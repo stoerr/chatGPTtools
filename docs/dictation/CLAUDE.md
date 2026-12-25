@@ -7,7 +7,7 @@ Guidance for this subdirectory: the **Dictation App** (`docs/dictation/`), a sta
 ## What this app does
 
 Two transcription engines, chosen by the mode dropdown:
-- **Whisper mode** (default): records mic audio, uploads it to the OpenAI `https://api.openai.com/v1/audio/transcriptions` endpoint (`model: whisper-1`) for transcription. The API key comes from `localStorage` or a prompt; it is not bundled, so the app needs the user's own key.
+- **Whisper mode** (default): records mic audio, uploads it to the OpenAI `https://api.openai.com/v1/audio/transcriptions` endpoint (`model: gpt-transcribe`) for transcription. The API key comes from `localStorage` or a prompt; it is not bundled, so the app needs the user's own key.
 - **Browser mode**: uses the Web Speech API (`window.SpeechRecognition`) — no API key, runs locally. Continuous dictation and the language dropdown are available only here.
 
 Beyond dictation it can also **read** the text aloud via the Web Speech synthesis API, and **process** selected text through an arbitrary prompt (chat completions) with a saved-prompt history.

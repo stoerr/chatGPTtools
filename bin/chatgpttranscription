@@ -8,7 +8,7 @@ show_usage() {
     [ "$status" -eq 0 ] || out=2
     {
     echo "Usage: $(basename "$0") [-m model] [-l language] [-p prompt] [-r response_format] [-o output_file] [-t] <audio_file>"
-    echo "  -m  Model ID to use for transcription. Default is 'whisper-1'."
+    echo "  -m  Model ID to use for transcription. Default is 'gpt-transcribe'."
     echo "  -l  Language code of the input audio. Optional but improves accuracy."
     echo "  -p  Text to guide the model's style. Optional."
     echo "  -r  Response format of the transcript output. Options: text, vtt, json, srt, verbose_json. Default is 'text'."
@@ -155,7 +155,7 @@ preprocess_audio() {
 }
 
 # Initialize default values
-model="whisper-1"
+model="gpt-transcribe"
 response_format="text"
 output_file=""
 trim_output=0
