@@ -11,6 +11,7 @@ const { once } = require('node:events');
 const DEFAULT_MODEL = 'gpt-realtime-2.1-mini';
 const DEFAULT_VOICE = 'marin';
 const SAMPLE_RATE = 24000;
+const MAX_TEXT_LENGTH = 4000;
 const TIMEOUT_MS = 120000;
 const VOICES = new Set(['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse', 'marin', 'cedar']);
 const FORMATS = new Set(['wav', 'pcm']);
@@ -40,6 +41,8 @@ Authentication: OPENAI_API_KEY, or ~/.openai-api-key.txt.
 The model generates 24 kHz mono 16-bit little-endian PCM. With -o, this command
 writes PCM or wraps it as WAV; MP3, Opus, AAC and FLAC aren't supported.
 Without -o, playback starts as audio arrives and requires SoX (play).
+Text longer than ${MAX_TEXT_LENGTH} characters is split at natural boundaries and
+synthesized in order into one audio stream or file.
 For redirected stdin, omit input_text and -f.
 `);
 }
@@ -81,8 +84,9 @@ async function inputText(options) {
     if (options.file) return fs.promises.readFile(options.file, 'utf8');
     if (options.text) return options.text;
     if (process.stdin.isTTY) throw new Error('Missing input text (argument, -f, or stdin)');
+    process.stdin.setEncoding('utf8');
     let text = '';
-    for await (const chunk of process.stdin) text += chunk.toString();
+    for await (const chunk of process.stdin) text += chunk;
     return text;
 }
 
@@ -134,8 +138,59 @@ function pcmToWav(pcm) {
     return Buffer.concat([header, pcm]);
 }
 
+// Find the latest boundary of the highest available priority within each window.
+// Count Unicode code points, not UTF-16 code units, to avoid splitting surrogate pairs.
+function splitText(text, maxLength = MAX_TEXT_LENGTH) {
+    if (!Number.isInteger(maxLength) || maxLength < 1) throw new Error('Invalid chunk length');
+    const chars = Array.from(text);
+    const parts = [];
+
+    function lineBreakStart(end) {
+        if (chars[end - 1] === '\n') return chars[end - 2] === '\r' ? end - 2 : end - 1;
+        if (chars[end - 1] === '\r' && chars[end] !== '\n') return end - 1;
+        return -1;
+    }
+
+    let start = 0;
+    while (chars.length - start > maxLength) {
+        const limit = start + maxLength;
+        let paragraph, sentence, line, space;
+        for (let end = limit; end > start; end--) {
+            const breakStart = lineBreakStart(end);
+            if (breakStart >= start) {
+                line ??= end;
+                // Allow spaces/tabs on an otherwise empty line; also handle CRLF.
+                let previousEnd = breakStart;
+                while (previousEnd > start && /[ \t]/u.test(chars[previousEnd - 1])) previousEnd--;
+                if (lineBreakStart(previousEnd) >= start) {
+                    paragraph = end;
+                    break;
+                }
+            }
+            if (sentence === undefined && end - start >= 2 && chars[end - 1] === '.' &&
+                /\p{L}/u.test(chars[end - 2]) && /\s/u.test(chars[end])) {
+                sentence = end;
+            }
+            if (space === undefined && /\s/u.test(chars[end - 1]) &&
+                !(chars[end - 1] === '\r' && chars[end] === '\n')) {
+                space = end;
+            }
+        }
+        // No separator? Hard-split, keeping a CRLF pair together when possible.
+        const hardLimit = chars[limit - 1] === '\r' && chars[limit] === '\n' && limit - 1 > start
+            ? limit - 1 : limit;
+        const end = paragraph ?? sentence ?? line ?? space ?? hardLimit;
+        parts.push(chars.slice(start, end).join(''));
+        start = end;
+    }
+    if (start < chars.length) parts.push(chars.slice(start).join(''));
+    return parts;
+}
+
 // With an audio sink, forward PCM chunks immediately instead of accumulating them.
 async function synthesize(text, options, apiKey, { onAudio, signal } = {}) {
+    const parts = splitText(text).filter(part => part.trim());
+    if (!parts.length) throw new Error('Input text is empty');
     signal?.throwIfAborted();
     const secret = await createClientSecret(apiKey, options.model, signal);
     signal?.throwIfAborted();
@@ -144,11 +199,18 @@ async function synthesize(text, options, apiKey, { onAudio, signal } = {}) {
         let started = false;
         const chunks = [];
         let totalBytes = 0;
+        let partIndex = 0;
+        let partBytes = 0;
         const ws = new WebSocket(
             `wss://api.openai.com/v1/realtime?model=${encodeURIComponent(options.model)}`,
             ['realtime', `openai-insecure-api-key.${secret}`]
         );
-        const timer = setTimeout(() => finish(new Error('Realtime TTS timed out')), TIMEOUT_MS);
+        let timer;
+        function resetTimeout() {
+            clearTimeout(timer);
+            timer = setTimeout(() => finish(new Error('Realtime TTS timed out')), TIMEOUT_MS);
+        }
+        resetTimeout();
         const onAbort = () => finish(signal.reason);
         signal?.addEventListener('abort', onAbort, { once: true });
         function finish(error, audio) {
@@ -164,12 +226,29 @@ async function synthesize(text, options, apiKey, { onAudio, signal } = {}) {
         function send(value) {
             ws.send(JSON.stringify(value));
         }
+        function requestPart() {
+            partBytes = 0;
+            resetTimeout();
+            send({
+                type: 'response.create',
+                response: {
+                    conversation: 'none',
+                    output_modalities: ['audio'],
+                    input: [{
+                        type: 'message',
+                        role: 'user',
+                        content: [{ type: 'input_text', text: parts[partIndex] }]
+                    }]
+                }
+            });
+        }
         ws.addEventListener('message', ({ data }) => {
             if (settled) return;
             try {
                 const event = JSON.parse(data);
                 switch (event.type) {
                     case 'session.created':
+                        resetTimeout();
                         send({
                             type: 'session.update',
                             session: {
@@ -184,22 +263,13 @@ async function synthesize(text, options, apiKey, { onAudio, signal } = {}) {
                     case 'session.updated':
                         if (started) break;
                         started = true;
-                        send({
-                            type: 'response.create',
-                            response: {
-                                conversation: 'none',
-                                output_modalities: ['audio'],
-                                input: [{
-                                    type: 'message',
-                                    role: 'user',
-                                    content: [{ type: 'input_text', text }]
-                                }]
-                            }
-                        });
+                        requestPart();
                         break;
                     case 'response.output_audio.delta': {
                         const bytes = Buffer.from(event.delta, 'base64');
+                        partBytes += bytes.length;
                         totalBytes += bytes.length;
+                        resetTimeout();
                         if (onAudio) onAudio(bytes);
                         else chunks.push(bytes);
                         break;
@@ -208,8 +278,9 @@ async function synthesize(text, options, apiKey, { onAudio, signal } = {}) {
                         if (event.response?.status !== 'completed') {
                             throw new Error('Realtime response did not complete: ' + JSON.stringify(event.response?.status_details || event.response?.status));
                         }
-                        if (!totalBytes || totalBytes % 2 !== 0) throw new Error('No valid 16-bit PCM audio was produced');
-                        finish(null, onAudio ? undefined : Buffer.concat(chunks, totalBytes));
+                        if (!partBytes || partBytes % 2 !== 0) throw new Error('No valid 16-bit PCM audio was produced');
+                        if (++partIndex < parts.length) requestPart();
+                        else finish(null, onAudio ? undefined : Buffer.concat(chunks, totalBytes));
                         break;
                     case 'error':
                         throw new Error('Realtime API error: ' + (event.error?.message || JSON.stringify(event.error)));
@@ -299,4 +370,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { parseArgs, pcmToWav, synthesize, inputText, playSpeech };
+module.exports = { parseArgs, pcmToWav, synthesize, inputText, playSpeech, splitText };
