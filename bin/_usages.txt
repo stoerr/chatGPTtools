@@ -509,6 +509,33 @@ If no output file is specified with -o, the generated speech will be played imme
 The script requires an OpenAI API key, which it will attempt to read from the OPENAI_API_KEY environment variable or the file /Users/hps/.openai-api-key.txt.
 
 
+# chatgptspeak2
+Usage: chatgptspeak2 [-m model] [-v voice] [-r format] [-i instructions] [-o output_file] [-f text_file] [input_text]
+
+Generates speech using OpenAI's Realtime API, without third-party packages.
+Requires Node.js 22.4+ (native WebSocket) and an OpenAI API key.
+
+Arguments:
+  input_text           Text to speak, or read from stdin when omitted.
+
+Options:
+  -m model             Realtime model (default: gpt-realtime-2.1-mini).
+  -v voice             Voice (default: marin).
+                       Choices: alloy, ash, ballad, coral, echo, sage, shimmer, verse, marin, cedar.
+  -r format            Output format: wav or pcm (default: wav).
+  -i instructions      Optional instructions or system prompt to include with the request (model-specific).
+                       If not given, a default prompt is used to ensure the model reads the text verbatim.
+  -o output_file       Output path; otherwise stream to SoX play (brew install sox).
+  -f text_file         Read the text from this UTF-8 file.
+  -h, --help           Show this help.
+
+Authentication: OPENAI_API_KEY, or ~/.openai-api-key.txt.
+The model generates 24 kHz mono 16-bit little-endian PCM. With -o, this command
+writes PCM or wraps it as WAV; MP3, Opus, AAC and FLAC aren't supported.
+Without -o, playback starts as audio arrives and requires SoX (play).
+For redirected stdin, omit input_text and -f.
+
+
 # chatgptsummarizefile
 Usage: chatgptsummarizefile [options] file
 
