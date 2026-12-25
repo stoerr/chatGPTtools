@@ -570,7 +570,7 @@
             recorder.exportWAV(async (blob) => {
                 const formData = new FormData();
                 formData.append('file', blob);
-                formData.append('model', 'whisper-1');
+                formData.append('model', 'gpt-transcribe');
                 if (language) {
                     formData.append('language', language);
                 }
