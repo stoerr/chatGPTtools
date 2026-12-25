@@ -5,13 +5,12 @@ const { parseArgs, pcmToWav } = require('../bin/chatgptspeak2');
 
 const defaults = parseArgs(['Hallo Welt']);
 assert.equal(defaults.model, 'gpt-realtime-2.1-mini');
-assert.equal(defaults.voice, 'shimmer');
+assert.equal(defaults.voice, 'marin');
 assert.equal(defaults.format, 'wav');
 assert.equal(defaults.text, 'Hallo Welt');
 
-const customized = parseArgs(['-v', 'marin', '-r', 'pcm', '-s', '1.5', '-o', 'out.pcm', '-f', 'text.txt']);
+const customized = parseArgs(['-v', 'marin', '-r', 'pcm', '-o', 'out.pcm', '-f', 'text.txt']);
 assert.equal(customized.voice, 'marin');
-assert.equal(customized.speed, 1.5);
 assert.equal(customized.file, 'text.txt');
 assert.equal(customized.output, 'out.pcm');
 assert.equal(parseArgs(['--help']).help, true);

@@ -142,6 +142,5 @@ while [ "$#" -gt 0 ]; do
   fi
 done
 
-set -vx
+exec chatgptresponses -ws -md -tf <(checkactiondescription) -s "$(sysmessage)" "${chatgptargs[@]}"
 
-chatgptresponses -ws -md -tf <(checkactiondescription) -s "$(sysmessage)" "${chatgptargs[@]}"
