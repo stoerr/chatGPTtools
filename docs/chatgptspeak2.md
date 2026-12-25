@@ -31,12 +31,21 @@ mono 16-bit little-endian PCM** (`-r pcm`) or PCM wrapped in a WAV container
 Realtime does not natively return MP3, Opus, AAC, or FLAC, so these formats
 aren't accepted; convert WAV separately if necessary.
 
-Text is synthesized in an out-of-band response to avoid retaining conversation
-history. The default voice is `marin`; the session uses minimal reasoning.
+Text longer than 4,000 Unicode characters is split backwards from the limit,
+choosing the last boundary of the first matching kind: blank line (double line
+break), period preceded by a letter and followed by whitespace, single line
+break, then any whitespace. If there is no boundary, it splits at the limit.
+The input is preserved in order (whitespace-only chunks need no speech). This
+applies to arguments, stdin, and `-f` files.
+
+Each chunk is synthesized in a separate out-of-band response on the same
+WebSocket, without retaining conversation history. The audio is joined in a
+single player stream or a single PCM/WAV file; no separate headers or files
+are inserted between chunks. The default voice is `marin`; the session uses minimal reasoning.
 `-i` replaces the default read-verbatim instruction. The model is generative
 and cannot guarantee verbatim speech; `-s` is not supported.
 
-The default request timeout is 120 seconds. API usage is billed and
+The request timeout is 120 seconds without audio progress, reset for each chunk. API usage is billed and
 live integration testing requires a valid key; offline tests do not
 make any API calls. The streaming tests use a mock WebSocket and a fake player
 subprocess to verify that audio reaches the player before `response.done`.
