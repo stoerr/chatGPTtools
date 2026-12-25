@@ -533,6 +533,8 @@ Authentication: OPENAI_API_KEY, or ~/.openai-api-key.txt.
 The model generates 24 kHz mono 16-bit little-endian PCM. With -o, this command
 writes PCM or wraps it as WAV; MP3, Opus, AAC and FLAC aren't supported.
 Without -o, playback starts as audio arrives and requires SoX (play).
+Text longer than 4000 characters is split at natural boundaries and
+synthesized in order into one audio stream or file.
 For redirected stdin, omit input_text and -f.
 
 
