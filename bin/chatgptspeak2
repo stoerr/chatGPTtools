@@ -11,7 +11,7 @@ const { once } = require('node:events');
 const DEFAULT_MODEL = 'gpt-realtime-2.1-mini';
 const DEFAULT_VOICE = 'marin';
 const SAMPLE_RATE = 24000;
-const MAX_TEXT_LENGTH = 4000;
+const MAX_TEXT_LENGTH = 1000;
 const TIMEOUT_MS = 120000;
 const VOICES = new Set(['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse', 'marin', 'cedar']);
 const FORMATS = new Set(['wav', 'pcm']);
@@ -151,7 +151,7 @@ function splitText(text, maxLength = MAX_TEXT_LENGTH) {
         return -1;
     }
 
-    let start = 0;
+    let start = Math.min(chars.length, maxLength/2);
     while (chars.length - start > maxLength) {
         const limit = start + maxLength;
         let paragraph, sentence, line, space;
@@ -184,6 +184,7 @@ function splitText(text, maxLength = MAX_TEXT_LENGTH) {
         start = end;
     }
     if (start < chars.length) parts.push(chars.slice(start).join(''));
+    // console.log(JSON.stringify(parts));
     return parts;
 }
 
@@ -224,6 +225,7 @@ async function synthesize(text, options, apiKey, { onAudio, signal } = {}) {
             else resolve(audio);
         }
         function send(value) {
+            // console.log("Sending: ", JSON.stringify(value));
             ws.send(JSON.stringify(value));
         }
         function requestPart() {
@@ -246,6 +248,7 @@ async function synthesize(text, options, apiKey, { onAudio, signal } = {}) {
             if (settled) return;
             try {
                 const event = JSON.parse(data);
+                // console.log('Received event:', JSON.stringify(data).replace(/[a-zA-Z0-9\/+]{32,}/g, '...'));
                 switch (event.type) {
                     case 'session.created':
                         resetTimeout();
