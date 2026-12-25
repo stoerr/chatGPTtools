@@ -242,9 +242,9 @@ async function main() {
     } else {
         if (process.platform !== 'darwin') throw new Error('Automatic playback requires macOS afplay; use -o FILE on other platforms');
         const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'chatgptspeak2-'));
-        const filename = path.join(tempDir, `speech.${options.format}`);
+        const filename = path.join(tempDir, 'speech.wav');
         try {
-            await fs.promises.writeFile(filename, audio);
+            await fs.promises.writeFile(filename, options.format === 'pcm' ? pcmToWav(pcm) : audio);
             const player = spawnSync('afplay', [filename], { stdio: 'inherit' });
             if (player.error) throw player.error;
             if (player.status !== 0) throw new Error(`afplay failed with status ${player.status}`);
