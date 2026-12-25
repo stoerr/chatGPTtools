@@ -5,7 +5,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
 
 const DEFAULT_MODEL = 'gpt-realtime-2.1-mini';
 const DEFAULT_VOICE = 'marin';
@@ -16,7 +17,7 @@ const FORMATS = new Set(['wav', 'pcm']);
 const DEFAULT_INSTRUCTIONS = 'Repeat EXACTLY what the user said. NEVER add, remove or change anything. Speak in a natural human voice, with normal intonation and pacing.';
 
 function usage() {
-    console.log(`Usage: chatgptspeak2 [-m model] [-v voice] [-r format] [-s speed] [-i instructions] [-o output_file] [-f text_file] [input_text]
+    console.log(`Usage: chatgptspeak2 [-m model] [-v voice] [-r format] [-i instructions] [-o output_file] [-f text_file] [input_text]
 
 Generates speech using OpenAI's Realtime API, without third-party packages.
 Requires Node.js 22.4+ (native WebSocket) and an OpenAI API key.
@@ -31,13 +32,14 @@ Options:
   -r format            Output format: wav or pcm (default: wav).
   -i instructions      Optional instructions or system prompt to include with the request (model-specific).
                        If not given, a default prompt is used to ensure the model reads the text verbatim.
-  -o output_file       Output path; by default play with macOS afplay.
+  -o output_file       Output path; otherwise stream to SoX play (brew install sox).
   -f text_file         Read the text from this UTF-8 file.
   -h, --help           Show this help.
 
 Authentication: OPENAI_API_KEY, or ~/.openai-api-key.txt.
-The model generates 24 kHz mono 16-bit little-endian PCM. This command can
-wrap it as WAV; MP3, Opus, AAC and FLAC aren't natively supported.
+The model generates 24 kHz mono 16-bit little-endian PCM. With -o, this command
+writes PCM or wraps it as WAV; MP3, Opus, AAC and FLAC aren't supported.
+Without -o, playback starts as audio arrives and requires SoX (play).
 For redirected stdin, omit input_text and -f.
 `);
 }
@@ -96,7 +98,7 @@ function readApiKey() {
     }
 }
 
-async function createClientSecret(apiKey, model) {
+async function createClientSecret(apiKey, model, signal) {
     const response = await fetch('https://api.openai.com/v1/realtime/client_secrets', {
         method: 'POST',
         headers: {
@@ -104,7 +106,7 @@ async function createClientSecret(apiKey, model) {
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({ session: { type: 'realtime', model } }),
-        signal: AbortSignal.timeout(15000)
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000)
     });
     if (!response.ok) {
         const details = (await response.text()).slice(0, 1000);
@@ -132,8 +134,11 @@ function pcmToWav(pcm) {
     return Buffer.concat([header, pcm]);
 }
 
-async function synthesize(text, options, apiKey) {
-    const secret = await createClientSecret(apiKey, options.model);
+// With an audio sink, forward PCM chunks immediately instead of accumulating them.
+async function synthesize(text, options, apiKey, { onAudio, signal } = {}) {
+    signal?.throwIfAborted();
+    const secret = await createClientSecret(apiKey, options.model, signal);
+    signal?.throwIfAborted();
     return new Promise((resolve, reject) => {
         let settled = false;
         let started = false;
@@ -144,11 +149,15 @@ async function synthesize(text, options, apiKey) {
             ['realtime', `openai-insecure-api-key.${secret}`]
         );
         const timer = setTimeout(() => finish(new Error('Realtime TTS timed out')), TIMEOUT_MS);
+        const onAbort = () => finish(signal.reason);
+        signal?.addEventListener('abort', onAbort, { once: true });
         function finish(error, audio) {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
-            ws.close();
+            signal?.removeEventListener('abort', onAbort);
+            // A failed/closed socket must not prevent the promise from settling.
+            try { ws.close(); } catch { /* already closed */ }
             if (error) reject(error);
             else resolve(audio);
         }
@@ -190,8 +199,9 @@ async function synthesize(text, options, apiKey) {
                         break;
                     case 'response.output_audio.delta': {
                         const bytes = Buffer.from(event.delta, 'base64');
-                        chunks.push(bytes);
                         totalBytes += bytes.length;
+                        if (onAudio) onAudio(bytes);
+                        else chunks.push(bytes);
                         break;
                     }
                     case 'response.done':
@@ -199,7 +209,7 @@ async function synthesize(text, options, apiKey) {
                             throw new Error('Realtime response did not complete: ' + JSON.stringify(event.response?.status_details || event.response?.status));
                         }
                         if (!totalBytes || totalBytes % 2 !== 0) throw new Error('No valid 16-bit PCM audio was produced');
-                        finish(null, Buffer.concat(chunks, totalBytes));
+                        finish(null, onAudio ? undefined : Buffer.concat(chunks, totalBytes));
                         break;
                     case 'error':
                         throw new Error('Realtime API error: ' + (event.error?.message || JSON.stringify(event.error)));
@@ -212,7 +222,53 @@ async function synthesize(text, options, apiKey) {
         ws.addEventListener('close', ({ code, reason }) => {
             if (!settled) finish(new Error(`Realtime WebSocket closed before completion (${code}): ${reason}`));
         });
+        if (signal?.aborted) onAbort();
     });
+}
+
+// SoX reads headerless PCM from stdin and plays it as soon as its small buffer fills.
+// Wait for the player to drain after response.done; an API/player failure cancels the other side.
+async function playSpeech(text, options, apiKey) {
+    const controller = new AbortController();
+    const player = spawn('play', [
+        '-q', '--buffer', '2048', '-t', 'raw', '-r', String(SAMPLE_RATE),
+        '-e', 'signed-integer', '-b', '16', '-c', '1', '-L', '-'
+    ], { stdio: ['pipe', 'ignore', 'inherit'] });
+
+    let inputEnded = false;
+    const played = new Promise((resolve, reject) => {
+        player.once('error', error => reject(new Error(
+            error.code === 'ENOENT' ? 'SoX play not found. Install SoX (brew install sox), or use -o FILE.' : error.message,
+            { cause: error }
+        )));
+        player.stdin.on('error', reject);
+        player.once('close', (code, signal) => {
+            if (code === 0 && inputEnded) resolve();
+            else reject(new Error(`SoX play exited before playback finished (${signal || code})`));
+        });
+    });
+    // Observe failures even when still waiting for the API, rather than after synthesis.
+    played.catch(error => controller.abort(error));
+
+    try {
+        await once(player, 'spawn'); // Check that the player exists before making a billed request.
+        await synthesize(text, options, apiKey, {
+            signal: controller.signal,
+            onAudio: bytes => {
+                // Node's writable stream queues pending PCM in order if the API is faster
+                // than playback. The native WebSocket cannot be paused for backpressure.
+                controller.signal.throwIfAborted();
+                player.stdin.write(bytes);
+            }
+        });
+        inputEnded = true;
+        player.stdin.end();
+        await played;
+    } catch (error) {
+        player.stdin.destroy();
+        if (player.exitCode === null && player.signalCode === null) player.kill();
+        throw controller.signal.aborted ? controller.signal.reason : error;
+    }
 }
 
 async function main() {
@@ -226,22 +282,13 @@ async function main() {
     }
     const text = (await inputText(options)).trim();
     if (!text) throw new Error('Input text is empty');
-    const pcm = await synthesize(text, options, readApiKey());
-    const audio = options.format === 'wav' ? pcmToWav(pcm) : pcm;
+    const apiKey = readApiKey();
     if (options.output) {
+        const pcm = await synthesize(text, options, apiKey);
+        const audio = options.format === 'wav' ? pcmToWav(pcm) : pcm;
         await fs.promises.writeFile(options.output, audio);
     } else {
-        if (process.platform !== 'darwin') throw new Error('Automatic playback requires macOS afplay; use -o FILE on other platforms');
-        const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'chatgptspeak2-'));
-        const filename = path.join(tempDir, 'speech.wav');
-        try {
-            await fs.promises.writeFile(filename, options.format === 'pcm' ? pcmToWav(pcm) : audio);
-            const player = spawnSync('afplay', [filename], { stdio: 'inherit' });
-            if (player.error) throw player.error;
-            if (player.status !== 0) throw new Error(`afplay failed with status ${player.status}`);
-        } finally {
-            await fs.promises.rm(tempDir, { recursive: true, force: true });
-        }
+        await playSpeech(text, options, apiKey);
     }
 }
 
@@ -252,4 +299,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { parseArgs, pcmToWav, synthesize, inputText };
+module.exports = { parseArgs, pcmToWav, synthesize, inputText, playSpeech };
