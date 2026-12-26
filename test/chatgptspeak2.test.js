@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const { parseArgs, pcmToWav, synthesize, playSpeech, splitText } = require('../bin/chatgptspeak2');
+const { parseArgs, pcmToWav, synthesize, playSpeech, splitText, inputText } = require('../bin/chatgptspeak2');
 
 const defaults = parseArgs(['Hallo Welt']);
 assert.equal(defaults.model, 'gpt-realtime-2.1-mini');
@@ -63,6 +63,14 @@ for (const [text, limit, first] of [
 }
 assert.deepEqual(splitText(''), []);
 assert.deepEqual(splitText('short'), ['short']);
+assert.deepEqual(splitText('😀', 3), ['😀']);
+for (const length of [1, 499, 500, 501, 999, 1000, 1001, 2501]) {
+    const text = 'x'.repeat(length);
+    const parts = splitText(text);
+    assert.equal(parts.join(''), text, 'No leading text may be discarded: ' + length);
+    assert.ok(parts.every(part => Array.from(part).length <= 1000));
+}
+assert.deepEqual(splitText('abcdefgh', 3), ['abc', 'def', 'gh']);
 
 class MockWebSocket extends EventTarget {
     static latest;
@@ -152,7 +160,7 @@ process.stdin.on('data', chunk => {
         const chunks = [Buffer.from([1, 2, 3, 4]), Buffer.from([5, 6, 7, 8])];
         // No real API requests: the mock will not send response.done until the player
         // has already received the first chunk through its stdin.
-        const longText = 'a'.repeat(3999) + '. remaining text';
+        const longText = 'a'.repeat(999) + '. remaining text';
         const expectedParts = splitText(longText);
         assert.equal(expectedParts.length, 2);
         let finished = false;
@@ -190,6 +198,23 @@ process.stdin.on('data', chunk => {
         bufferedWs.done();
         assert.deepEqual(await buffered, Buffer.concat(chunks));
         assert.equal(bufferedWs.closed, true);
+
+        // Short literal input and short files must reach the API unchanged.
+        const shortFile = path.join(tempDir, 'short.txt');
+        await fs.writeFile(shortFile, 'Short file.');
+        for (const shortText of [
+            'Hello!',
+            await inputText(parseArgs(['-f', shortFile]))
+        ]) {
+            const shortAudio = synthesize(shortText, defaults, 'test-key');
+            const shortWs = await nextRequest();
+            assert.deepEqual(shortWs.inputs, [shortText]);
+            shortWs.audio(chunks[0]);
+            shortWs.done();
+            assert.deepEqual(await shortAudio, chunks[0]);
+            assert.equal(shortWs.closed, true);
+        }
+        await assert.rejects(synthesize('   ', defaults, 'test-key'), /Input text is empty/);
 
         // Each response must independently contain valid PCM.
         const emptyPart = synthesize(longText, defaults, 'test-key');
