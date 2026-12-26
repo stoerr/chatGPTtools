@@ -15,7 +15,7 @@ const MAX_TEXT_LENGTH = 1000;
 const TIMEOUT_MS = 120000;
 const VOICES = new Set(['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse', 'marin', 'cedar']);
 const FORMATS = new Set(['wav', 'pcm']);
-const DEFAULT_INSTRUCTIONS = 'Repeat EXACTLY what the user said. NEVER add, remove or change anything. Speak in a natural human voice, with normal intonation and pacing.';
+const DEFAULT_INSTRUCTIONS = 'Repeat EXACTLY what you said. NEVER add, remove or change anything.';
 
 function usage() {
     console.log(`Usage: chatgptspeak2 [-m model] [-v voice] [-r format] [-i instructions] [-o output_file] [-f text_file] [input_text]
@@ -236,10 +236,15 @@ async function synthesize(text, options, apiKey, { onAudio, signal } = {}) {
                 response: {
                     conversation: 'none',
                     output_modalities: ['audio'],
+                    // "Put it into the mouth of the AI" - it is more natural to treat that as data than the user part.
                     input: [{
                         type: 'message',
+                        role: 'assistant',
+                        content: [{ type: 'output_text', text: parts[partIndex] }]
+                    },{
+                        type: 'message',
                         role: 'user',
-                        content: [{ type: 'input_text', text: parts[partIndex] }]
+                        content: [{ type: 'input_text', text: 'Repeat what you just said.' }]
                     }]
                 }
             });
