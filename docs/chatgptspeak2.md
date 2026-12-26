@@ -31,7 +31,7 @@ mono 16-bit little-endian PCM** (`-r pcm`) or PCM wrapped in a WAV container
 Realtime does not natively return MP3, Opus, AAC, or FLAC, so these formats
 aren't accepted; convert WAV separately if necessary.
 
-Text longer than 4,000 Unicode characters is split backwards from the limit,
+Text longer than 1,000 Unicode characters is split backwards from the limit,
 choosing the last boundary of the first matching kind: blank line (double line
 break), period preceded by a letter and followed by whitespace, single line
 break, then any whitespace. If there is no boundary, it splits at the limit.
@@ -39,7 +39,10 @@ The input is preserved in order (whitespace-only chunks need no speech). This
 applies to arguments, stdin, and `-f` files.
 
 Each chunk is synthesized in a separate out-of-band response on the same
-WebSocket, without retaining conversation history. The audio is joined in a
+WebSocket, without retaining conversation history. The supplied synthetic history
+contains a completed `fetchText` function call, its result containing the exact text
+chunk, and a user message requesting that the result be read aloud. The tool is
+not executed separately; further tool calls are disabled for the response. The audio is joined in a
 single player stream or a single PCM/WAV file; no separate headers or files
 are inserted between chunks. The default voice is `marin`; the session uses minimal reasoning.
 `-i` replaces the default read-verbatim instruction. The model is generative

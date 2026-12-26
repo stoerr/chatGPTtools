@@ -79,6 +79,7 @@ class MockWebSocket extends EventTarget {
         this.url = url;
         this.protocols = protocols;
         this.inputs = [];
+        this.callIds = new Set();
         MockWebSocket.latest = this;
         queueMicrotask(() => this.emit({ type: 'session.created' }));
     }
@@ -96,7 +97,33 @@ class MockWebSocket extends EventTarget {
             queueMicrotask(() => this.emit({ type: 'session.updated' }));
         } else if (event.type === 'response.create') {
             assert.equal(event.response.conversation, 'none');
-            this.inputs.push(event.response.input[0].content[0].text);
+            assert.deepEqual(event.response.output_modalities, ['audio']);
+            assert.equal(event.response.tool_choice, 'none');
+            assert.deepEqual(event.response.tools, [{
+                type: 'function',
+                name: 'fetchText',
+                description: 'Returns the text to be read aloud.',
+                parameters: { type: 'object', properties: {}, additionalProperties: false }
+            }]);
+            assert.equal(event.response.input.length, 3);
+            const [call, result, request] = event.response.input;
+            assert.equal(call.type, 'function_call');
+            assert.equal(call.name, 'fetchText');
+            assert.equal(call.status, 'completed');
+            assert.deepEqual(JSON.parse(call.arguments), {});
+            assert.match(call.call_id, /^call_fetchText_\d+$/);
+            assert.ok(!this.callIds.has(call.call_id), 'Unique tool call per part');
+            this.callIds.add(call.call_id);
+            assert.equal(result.type, 'function_call_output');
+            assert.equal(result.call_id, call.call_id);
+            assert.equal(result.status, 'completed');
+            assert.equal(typeof result.output, 'string');
+            assert.deepEqual(request, {
+                type: 'message',
+                role: 'user',
+                content: [{ type: 'input_text', text: 'Read aloud exactly the text returned by fetchText.' }]
+            });
+            this.inputs.push(result.output);
             this.started = true;
         }
     }
@@ -204,6 +231,7 @@ process.stdin.on('data', chunk => {
         await fs.writeFile(shortFile, 'Short file.');
         for (const shortText of [
             'Hello!',
+            'She said "read this".\nNext line: ä 😀',
             await inputText(parseArgs(['-f', shortFile]))
         ]) {
             const shortAudio = synthesize(shortText, defaults, 'test-key');
